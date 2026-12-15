@@ -1,0 +1,121 @@
+key: people
+title: Ridgeline People & Store Operations
+description: >-
+  Answers questions about the Ridgeline Outdoor Co. store workforce from 2025-01-01 to 2026-12-10: headcount,
+  hiring and seasonal holiday hiring, terminations and annualized employee turnover (attrition), termination
+  reasons, tenure, Gear Specialist certification rates, hourly pay rates, and daily store labor (scheduled and
+  worked hours, overtime, call-outs, labor cost) for the 62 stores, with store coordinates for maps. Does NOT
+  cover sales or customers (Sales), inventory or suppliers (Supply Chain), or returns, support cases and NPS
+  (Customer Experience).
+tables:
+  - name: store_workforce_monthly
+    columns:
+      store_name: {match: true, synonyms: [store, location]}
+      region: {match: true}
+      annualized_turnover_rate: {synonyms: [turnover, attrition, churn rate]}
+      certified_specialist_pct: {synonyms: [certification rate, certified share]}
+      headcount_end_permanent: {synonyms: [headcount, staff, employees]}
+  - name: employees
+    columns:
+      store_name: {match: true}
+      region: {match: true}
+      job_role: {match: true, synonyms: [role, position, job]}
+      employment_type: {match: true}
+      termination_type: {match: true}
+      termination_reason: {match: true, synonyms: [exit reason, reason for leaving]}
+      employment_status: {match: true}
+  - name: store_labor_daily
+    columns:
+      store_name: {match: true}
+      region: {match: true}
+      worked_hours: {synonyms: [labor hours, hours worked]}
+      overtime_hours: {synonyms: [OT, overtime]}
+      call_outs: {synonyms: [absences, sick calls, no-shows]}
+  - name: stores
+    columns:
+      store_name: {match: true, synonyms: [store, location]}
+      region: {match: true}
+      store_format: {match: true}
+measures:
+  - {alias: annualized_turnover, name: Annualized turnover, sql: "SUM(store_workforce_monthly.voluntary_terminations + store_workforce_monthly.involuntary_terminations) / SUM(store_workforce_monthly.avg_headcount_permanent) * 12", synonyms: [turnover, attrition rate, employee churn]}
+  - {alias: terminations, name: Terminations, sql: "SUM(store_workforce_monthly.voluntary_terminations + store_workforce_monthly.involuntary_terminations)", synonyms: [leavers, exits, separations]}
+  - {alias: overtime_pct, name: Overtime %, sql: "SUM(store_labor_daily.overtime_hours) / SUM(store_labor_daily.worked_hours)", synonyms: [OT rate, overtime share]}
+  - {alias: labor_hours, name: Worked hours, sql: "SUM(store_labor_daily.worked_hours)", synonyms: [labor hours]}
+  - {alias: labor_cost, name: Labor cost, sql: "SUM(store_labor_daily.labor_cost_amount)", synonyms: [payroll cost, wage cost]}
+filters:
+  - {name: Active employees, sql: "employees.employment_status = 'Active'", synonyms: [current staff, current employees]}
+  - {name: Seasonal hires, sql: "employees.is_seasonal_hire = true", synonyms: [holiday hires, temporary staff]}
+expressions:
+  - {alias: workforce_year, name: Year, sql: "YEAR(store_workforce_monthly.month_start)"}
+examples:
+  - question: Which stores had the highest annualized turnover in 2026? Show them on a map
+    sql: |
+      SELECT s.store_name, s.region, s.latitude, s.longitude,
+             SUM(w.voluntary_terminations + w.involuntary_terminations) AS terminations,
+             ROUND(AVG(w.avg_headcount_permanent), 1) AS avg_permanent_headcount,
+             ROUND(100 * SUM(w.voluntary_terminations + w.involuntary_terminations) / SUM(w.avg_headcount_permanent) * 12, 1) AS annualized_turnover_pct,
+             ROUND(100 * AVG(w.certified_specialist_pct), 1) AS certified_specialist_pct
+      FROM {catalog}.{schema}.store_workforce_monthly w
+      JOIN {catalog}.{schema}.stores s ON w.store_id = s.store_id
+      WHERE w.month_start BETWEEN '2026-01-01' AND '2026-11-01'
+      GROUP BY s.store_name, s.region, s.latitude, s.longitude
+      ORDER BY annualized_turnover_pct DESC
+  - question: Show the company-wide monthly turnover trend and permanent headcount
+    sql: |
+      SELECT w.month_start,
+             ROUND(100 * SUM(w.voluntary_terminations + w.involuntary_terminations) / SUM(w.avg_headcount_permanent) * 12, 1) AS annualized_turnover_pct,
+             SUM(w.headcount_end_permanent) AS permanent_headcount
+      FROM {catalog}.{schema}.store_workforce_monthly w
+      GROUP BY w.month_start
+      ORDER BY w.month_start
+  - question: How many seasonal holiday hires did each region make in 2025 and 2026?
+    sql: |
+      SELECT e.region, YEAR(e.hire_date) AS hire_year, COUNT(*) AS seasonal_hires
+      FROM {catalog}.{schema}.employees e
+      WHERE e.is_seasonal_hire AND MONTH(e.hire_date) IN (10, 11) AND YEAR(e.hire_date) IN (2025, 2026)
+      GROUP BY e.region, YEAR(e.hire_date)
+      ORDER BY e.region, hire_year
+  - question: Which stores had the highest overtime share and call-outs in 2026?
+    sql: |
+      SELECT l.store_name, l.region, ROUND(SUM(l.worked_hours), 0) AS worked_hours,
+             ROUND(100 * SUM(l.overtime_hours) / SUM(l.worked_hours), 1) AS overtime_pct,
+             SUM(l.call_outs) AS call_outs, ROUND(SUM(l.labor_cost_amount), 0) AS labor_cost
+      FROM {catalog}.{schema}.store_labor_daily l
+      WHERE l.work_date BETWEEN '2026-01-01' AND '2026-12-10'
+      GROUP BY l.store_name, l.region
+      ORDER BY overtime_pct DESC
+      LIMIT 15
+  - question: Why are employees leaving in 2026?
+    sql: |
+      SELECT e.termination_reason, COUNT(*) AS terminations
+      FROM {catalog}.{schema}.employees e
+      WHERE e.termination_type IN ('Voluntary', 'Involuntary') AND e.termination_date >= '2026-01-01'
+      GROUP BY e.termination_reason
+      ORDER BY terminations DESC
+instructions: |
+  ## PURPOSE
+  - Store workforce and labor of Ridgeline Outdoor Co.: headcount, hiring, turnover, tenure, certification, overtime and labor cost.
+  - Users are HR business partners, store operations and regional leaders.
+
+  ## DISAMBIGUATION
+  - Data covers 2025-01-01 to 2026-12-10; December 2026 is a partial month. Interpret relative periods relative to 2026-12-10.
+  - "Turnover" or "attrition" means annualized turnover of permanent employees (voluntary plus involuntary terminations, seasonal hires excluded). Compute it from counts; never average annualized_turnover_rate.
+  - "Associates" means Sales Associate, Gear Specialist, Cashier and Stock Associate roles.
+  - Sales per labor hour needs net sales from sales data, which this agent does not have. Report worked hours and say that sales come from the Sales agent.
+  - When a map is requested, return latitude and longitude columns from stores.
+
+  ## Instructions you must follow when providing summaries
+  - State the period used. Percentages with one decimal.
+sample_questions:
+  - Which stores have the highest employee turnover in 2026?
+  - Show turnover by store on a map
+  - How does seasonal hiring in 2026 compare to 2025 by region?
+  - Which stores rely most on overtime?
+  - What are the main reasons employees leave?
+benchmarks:
+  - question: What was the company-wide annualized turnover from January to November 2026?
+    sql: SELECT ROUND(100 * SUM(voluntary_terminations + involuntary_terminations) / SUM(avg_headcount_permanent) * 12, 1) AS turnover_pct FROM {catalog}.{schema}.store_workforce_monthly WHERE month_start BETWEEN '2026-01-01' AND '2026-11-01'
+  - question: How many seasonal hires did the Mountain West make in October and November 2026?
+    sql: SELECT COUNT(*) AS seasonal_hires FROM {catalog}.{schema}.employees WHERE is_seasonal_hire AND region = 'Mountain West' AND hire_date BETWEEN '2026-10-01' AND '2026-11-30'
+  - question: Which store had the highest annualized turnover from January to November 2026?
+    sql: SELECT store_name FROM {catalog}.{schema}.store_workforce_monthly WHERE month_start BETWEEN '2026-01-01' AND '2026-11-01' GROUP BY store_name ORDER BY SUM(voluntary_terminations + involuntary_terminations) / SUM(avg_headcount_permanent) DESC LIMIT 1

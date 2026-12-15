@@ -1,0 +1,68 @@
+{
+  "s1_pnw_store_q3_yoy": {
+    "pnw_yoy_pct": -14.8,
+    "next_worst_yoy_pct": 0.9,
+    "other_regions_yoy_pct": 3.1,
+    "pnw_store_loss_musd": 1.27
+  },
+  "s1_pnw_total_and_digital_q3_yoy": {
+    "pnw_total_yoy_pct": -4.8,
+    "pnw_digital_yoy_pct": 59.6,
+    "pnw_shipped_from_reno_pct_q3_26": 44.2,
+    "pnw_late_delivery_pct_cutover": 69.0
+  },
+  "s1_tac_replenishment_on_time": {
+    "tac_cutover_pct": 50.0,
+    "other_dcs_pct": 95.8,
+    "tac_fill_rate_pct": 73.9
+  },
+  "s1_pnw_store_stockouts": {
+    "pnw_2026_pct": 20.8,
+    "pnw_2025_pct": 3.2
+  },
+  "s1_pnw_cases": {
+    "jul_aug_2026": 1596.0,
+    "jul_aug_2025": 100.0
+  },
+  "s2_trailpeak_qc": {
+    "reject_pct_apr_jul_26": 9.1,
+    "reject_pct_2025": 1.5
+  },
+  "s2_trailpeak_returns": {
+    "units_sold": 14316.0,
+    "defect_units": 3339.0,
+    "defect_return_pct": 23.3,
+    "defect_refunds_usd": 1161266.0
+  },
+  "s3_turnover_stores": {
+    "high_pct": 86.1,
+    "rest_pct": 37.7
+  },
+  "s3_turnover_nps": {
+    "high_nps": 10.9,
+    "rest_nps": 43.9
+  },
+  "s3_turnover_fit_returns_conversion": {
+    "high_fit_return_pct": 12.0,
+    "rest_fit_return_pct": 4.7,
+    "high_conversion_pct": 23.6,
+    "rest_conversion_pct": 31.2
+  },
+  "s4_whitespace_top3": {
+    "top3": "Raleigh-Durham, NC | Nashville, TN | Kansas City, MO"
+  },
+  "s5_slc_holiday_wos": {
+    "slc_wos": 1.5,
+    "other_dc_wos": 6.5
+  },
+  "s5_ningbo_open_pos": {
+    "open_lines": 71.0,
+    "first_eta": "2026-12-20",
+    "last_eta": "2027-02-08",
+    "value_usd": 2270223.0
+  },
+  "s5_mw_seasonal_hires": {
+    "hires_2026": 41.0,
+    "hires_2025": 72.0
+  }
+}

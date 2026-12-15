@@ -1,0 +1,53 @@
+targets:
+  data:
+    resources:
+      jobs:
+        ridgeline_setup:
+          name: Ridgeline demo setup (${var.catalog}.${var.schema})
+          description: >-
+            Generates the 18 Ridgeline Outdoor Co. demo tables, applies Genie-ready Unity Catalog metadata (comments,
+            primary and foreign keys, tags), uploads the documents volume and checks that every storyline number
+            matches validation/expected.json.
+          tags:
+            project: ridgeline_genie_demo
+          # A person waits for this one-off setup, so favor fast starts.
+          performance_target: PERFORMANCE_OPTIMIZED
+          max_concurrent_runs: 1
+          environments:
+            - environment_key: default
+              spec:
+                environment_version: "5"
+                dependencies:
+                  - pyyaml==6.0.4
+                  - reportlab==5.1.0
+                  - python-docx==1.2.0
+          tasks:
+            - task_key: generate_data
+              environment_key: default
+              spark_python_task:
+                python_file: ../jobs/run_step.py
+                parameters: [generate, --catalog, "${var.catalog}", --schema, "${var.schema}", --volume, "${var.volume}", --warehouse-id, "${var.warehouse_id}"]
+            - task_key: apply_metadata
+              depends_on: [{task_key: generate_data}]
+              environment_key: default
+              spark_python_task:
+                python_file: ../jobs/run_step.py
+                parameters: [metadata, --catalog, "${var.catalog}", --schema, "${var.schema}", --volume, "${var.volume}", --warehouse-id, "${var.warehouse_id}"]
+            - task_key: upload_documents
+              depends_on: [{task_key: generate_data}]
+              environment_key: default
+              spark_python_task:
+                python_file: ../jobs/run_step.py
+                parameters: [docs, --catalog, "${var.catalog}", --schema, "${var.schema}", --volume, "${var.volume}", --warehouse-id, "${var.warehouse_id}"]
+            - task_key: validate_data
+              depends_on: [{task_key: apply_metadata}]
+              environment_key: default
+              spark_python_task:
+                python_file: ../jobs/run_step.py
+                parameters: [validate_data, --catalog, "${var.catalog}", --schema, "${var.schema}", --volume, "${var.volume}", --warehouse-id, "${var.warehouse_id}"]
+            - task_key: validate_agent_sql
+              depends_on: [{task_key: apply_metadata}]
+              environment_key: default
+              spark_python_task:
+                python_file: ../jobs/run_step.py
+                parameters: [validate_agent_sql, --catalog, "${var.catalog}", --schema, "${var.schema}", --volume, "${var.volume}", --warehouse-id, "${var.warehouse_id}"]

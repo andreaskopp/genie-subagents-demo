@@ -1,0 +1,152 @@
+key: sales
+title: Ridgeline Sales & Customers
+description: >-
+  Answers questions about Ridgeline Outdoor Co. commercial performance from 2025-01-01 to 2026-12-10:
+  net sales (revenue), orders, units, average order value, discounts and promotions, gross margin, channel
+  mix (Store, Online, Mobile App, BOPIS) and digital share, delivery days of shipped online orders, sales by
+  region, store, metro, category, product line, product and brand, store traffic (visitors) and conversion,
+  loyalty customers and where customers live, and market whitespace (online demand in metros without a nearby
+  store). Includes store, customer and metro coordinates for maps. Does NOT cover inventory, stockouts,
+  suppliers, purchase orders or DC shipments (Supply Chain), product returns, support cases or NPS (Customer
+  Experience), or employees, labor hours and turnover (People).
+tables:
+  - name: sales_order_lines
+    columns:
+      channel: {match: true}
+      region: {match: true, synonyms: [sales region, territory]}
+      store_name: {match: true, synonyms: [store, location]}
+      category: {match: true, synonyms: [department, merchandise category]}
+      subcategory: {match: true, synonyms: [product type, class]}
+      promotion_name: {match: true, synonyms: [promo, campaign, sale event]}
+      customer_loyalty_tier: {match: true, synonyms: [loyalty tier, member tier]}
+      net_sales_amount: {synonyms: [revenue, sales, net revenue, turnover]}
+      gross_margin_amount: {synonyms: [margin, gross profit, GM]}
+      order_id: {synonyms: [transaction, receipt, order]}
+      delivery_days: {synonyms: [delivery time, shipping time]}
+      source_system: {exclude: true}
+      ingested_ts: {exclude: true}
+  - name: store_daily_traffic
+    columns:
+      store_name: {match: true}
+      region: {match: true}
+      visitors: {synonyms: [footfall, traffic, door count, store visits]}
+  - name: customers
+    columns:
+      loyalty_tier: {match: true, synonyms: [membership level, tier]}
+      metro_name: {match: true, synonyms: [home market, city]}
+      region: {match: true}
+      age_band: {match: true, synonyms: [age group]}
+  - name: metro_markets
+    columns:
+      metro_name: {match: true, synonyms: [market, metro area, city]}
+      region: {match: true}
+      nearest_store_distance_miles: {synonyms: [distance to nearest store]}
+  - name: products
+    columns:
+      product_line: {match: true, synonyms: [model line, product family, collection]}
+      brand: {match: true}
+      category: {match: true}
+      subcategory: {match: true}
+      product_name: {match: true, synonyms: [product, item, style]}
+      unit_cost: {exclude: true}
+  - name: stores
+    columns:
+      store_name: {match: true, synonyms: [store, location, shop]}
+      region: {match: true}
+      store_format: {match: true, synonyms: [format, store type]}
+measures:
+  - {alias: net_sales, name: Net sales, sql: "SUM(sales_order_lines.net_sales_amount)", synonyms: [revenue, sales, total sales]}
+  - {alias: order_count, name: Orders, sql: "COUNT(DISTINCT sales_order_lines.order_id)", synonyms: [transactions, number of orders]}
+  - {alias: units_sold, name: Units sold, sql: "SUM(sales_order_lines.quantity)", synonyms: [units, quantity sold]}
+  - {alias: average_order_value, name: Average order value, sql: "SUM(sales_order_lines.net_sales_amount) / COUNT(DISTINCT sales_order_lines.order_id)", synonyms: [AOV, basket value, average ticket]}
+  - {alias: gross_margin_pct, name: Gross margin %, sql: "SUM(sales_order_lines.gross_margin_amount) / SUM(sales_order_lines.net_sales_amount)", synonyms: [margin rate, GM%]}
+  - {alias: digital_share, name: Digital share of net sales, sql: "SUM(CASE WHEN sales_order_lines.is_digital_channel THEN sales_order_lines.net_sales_amount ELSE 0 END) / SUM(sales_order_lines.net_sales_amount)", synonyms: [online share, e-commerce share, digital penetration]}
+  - {alias: conversion_rate, name: Store conversion rate, sql: "SUM(store_daily_traffic.transactions) / SUM(store_daily_traffic.visitors)", synonyms: [conversion, close rate]}
+filters:
+  - {name: Digital orders, sql: "sales_order_lines.is_digital_channel = true", synonyms: [online, e-commerce, digital channels]}
+  - {name: In-store sales, sql: "sales_order_lines.channel = 'Store'", synonyms: [store sales, brick and mortar]}
+  - {name: Whitespace metros, sql: "metro_markets.nearest_store_distance_miles > 100", synonyms: [no store nearby, white space, untapped markets]}
+expressions:
+  - {alias: order_quarter, name: Order quarter, sql: "DATE_TRUNC('QUARTER', sales_order_lines.order_date)"}
+  - {alias: order_year, name: Order year, sql: "YEAR(sales_order_lines.order_date)"}
+examples:
+  - question: How did in-store net sales by region compare between Q3 2026 and Q3 2025?
+    sql: |
+      SELECT l.region,
+             ROUND(SUM(CASE WHEN l.order_date BETWEEN '2025-07-01' AND '2025-09-30' THEN l.net_sales_amount END), 0) AS net_sales_q3_2025,
+             ROUND(SUM(CASE WHEN l.order_date BETWEEN '2026-07-01' AND '2026-09-30' THEN l.net_sales_amount END), 0) AS net_sales_q3_2026,
+             ROUND(100 * (SUM(CASE WHEN l.order_date BETWEEN '2026-07-01' AND '2026-09-30' THEN l.net_sales_amount END)
+                        / SUM(CASE WHEN l.order_date BETWEEN '2025-07-01' AND '2025-09-30' THEN l.net_sales_amount END) - 1), 1) AS yoy_growth_pct
+      FROM {catalog}.{schema}.sales_order_lines l
+      WHERE l.channel = 'Store'
+        AND (l.order_date BETWEEN '2025-07-01' AND '2025-09-30' OR l.order_date BETWEEN '2026-07-01' AND '2026-09-30')
+      GROUP BY l.region
+      ORDER BY yoy_growth_pct
+  - question: Show our stores on a map by 2026 year-to-date net sales
+    sql: |
+      SELECT s.store_name, s.region, s.store_format, s.latitude, s.longitude,
+             ROUND(SUM(l.net_sales_amount), 0) AS net_sales_2026_ytd
+      FROM {catalog}.{schema}.sales_order_lines l
+      JOIN {catalog}.{schema}.stores s ON l.store_id = s.store_id
+      WHERE l.order_date BETWEEN '2026-01-01' AND '2026-12-10'
+      GROUP BY s.store_name, s.region, s.store_format, s.latitude, s.longitude
+      ORDER BY net_sales_2026_ytd DESC
+  - question: Which metros without a store within 100 miles have the highest online sales per 1,000 households in 2026?
+    sql: |
+      SELECT m.metro_name, m.latitude, m.longitude, m.households, m.nearest_store_name, m.nearest_store_distance_miles,
+             ROUND(SUM(l.net_sales_amount), 0) AS digital_net_sales,
+             ROUND(SUM(l.net_sales_amount) / (m.households / 1000), 1) AS digital_net_sales_per_1k_households
+      FROM {catalog}.{schema}.sales_order_lines l
+      JOIN {catalog}.{schema}.metro_markets m ON l.metro_id = m.metro_id
+      WHERE l.is_digital_channel AND l.order_date BETWEEN '2026-01-01' AND '2026-12-10'
+        AND m.nearest_store_distance_miles > 100
+      GROUP BY m.metro_name, m.latitude, m.longitude, m.households, m.nearest_store_name, m.nearest_store_distance_miles
+      ORDER BY digital_net_sales_per_1k_households DESC
+      LIMIT 15
+  - question: Show the monthly net sales trend by channel
+    sql: |
+      SELECT l.order_month, l.channel, ROUND(SUM(l.net_sales_amount), 0) AS net_sales
+      FROM {catalog}.{schema}.sales_order_lines l
+      GROUP BY l.order_month, l.channel
+      ORDER BY l.order_month, l.channel
+  - question: Which stores have the lowest conversion rate in 2026?
+    sql: |
+      SELECT t.store_name, t.region, SUM(t.visitors) AS visitors, SUM(t.transactions) AS transactions,
+             ROUND(100 * SUM(t.transactions) / SUM(t.visitors), 1) AS conversion_rate_pct
+      FROM {catalog}.{schema}.store_daily_traffic t
+      WHERE t.traffic_date BETWEEN '2026-01-01' AND '2026-12-10'
+      GROUP BY t.store_name, t.region
+      ORDER BY conversion_rate_pct
+      LIMIT 10
+instructions: |
+  ## PURPOSE
+  - Commercial performance of Ridgeline Outdoor Co.: sales, orders, margin, channels, stores, products, customers, store traffic and markets.
+  - Users are executives, merchants and store leaders.
+
+  ## DISAMBIGUATION
+  - Data covers 2025-01-01 to 2026-12-10. Interpret "this year", "YTD", "last quarter" or "last month" relative to 2026-12-10, not today's date. 2026 is partial, so compare like-for-like date ranges for year-over-year.
+  - "Sales" or "revenue" means net sales after discounts and before returns.
+  - "PNW" means Pacific Northwest. "Digital" or "online" means Online, Mobile App and BOPIS unless the user says website only.
+  - Store performance questions use in-store sales (channel 'Store') unless the user asks for total sales of a region.
+  - When a map is requested, return latitude and longitude columns.
+
+  ## Instructions you must follow when providing summaries
+  - State the date range used.
+  - Show money in USD with thousands separators and percentages with one decimal.
+sample_questions:
+  - Map our stores by 2026 year-to-date net sales
+  - How did in-store sales in the Pacific Northwest develop in Q3 2026 vs last year?
+  - What is our digital share of net sales by month?
+  - Which metros without a nearby store have the strongest online demand?
+  - Which product lines grew fastest in 2026?
+benchmarks:
+  - question: What were total net sales in 2025?
+    sql: SELECT ROUND(SUM(net_sales_amount), 2) AS net_sales FROM {catalog}.{schema}.sales_order_lines WHERE YEAR(order_date) = 2025
+  - question: What was the digital share of net sales in 2026 year to date?
+    sql: SELECT ROUND(100 * SUM(CASE WHEN is_digital_channel THEN net_sales_amount ELSE 0 END) / SUM(net_sales_amount), 1) AS digital_share_pct FROM {catalog}.{schema}.sales_order_lines WHERE order_date BETWEEN '2026-01-01' AND '2026-12-10'
+  - question: Which store had the highest in-store net sales in 2026?
+    sql: SELECT store_name FROM {catalog}.{schema}.sales_order_lines WHERE channel = 'Store' AND YEAR(order_date) = 2026 GROUP BY store_name ORDER BY SUM(net_sales_amount) DESC LIMIT 1
+  - question: What was the store conversion rate at Las Vegas in 2026?
+    sql: SELECT ROUND(100 * SUM(transactions) / SUM(visitors), 1) AS conversion_rate_pct FROM {catalog}.{schema}.store_daily_traffic WHERE store_name = 'Las Vegas' AND YEAR(traffic_date) = 2026
+  - question: What was the average order value of Peak members in 2026?
+    sql: SELECT ROUND(SUM(net_sales_amount) / COUNT(DISTINCT order_id), 2) AS aov FROM {catalog}.{schema}.sales_order_lines WHERE customer_loyalty_tier = 'Peak' AND YEAR(order_date) = 2026

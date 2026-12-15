@@ -1,0 +1,33 @@
+[project]
+name = "ridgeline-genie-subagents-demo"
+version = "0.1.0"
+description = "Synthetic Ridgeline Outdoor Co. data and Genie Agents subagents demo setup"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = "==3.12.*"
+dependencies = [
+    "databricks-sdk>=0.60",
+    "pyyaml>=6.0",
+    "numpy",
+    "pandas",
+    "reportlab>=4.2",
+    "python-docx>=1.1",
+]
+
+[tool.uv]
+package = false
+# numpy and pandas match serverless environment 5, so local runs generate the same data as the setup job.
+constraint-dependencies = ["numpy~=2.1.3", "pandas~=2.2.3"]
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
+
+[dependency-groups]
+dev = [
+    "databricks-connect~=18.2.0",
+]
+
+[tool.databricks.environment]
+environment_version = "5"

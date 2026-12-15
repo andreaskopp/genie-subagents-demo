@@ -1,0 +1,527 @@
+# Single source of truth for table/column types, Genie-optimized comments, keys and tags.
+# Comment style: business meaning first, then grain, units, allowed values, how to aggregate, joins.
+
+tables:
+
+  stores:
+    domain: shared
+    comment: >-
+      Ridgeline Outdoor Co. retail store master (dimension). Grain: one row per physical store
+      (62 stores in 7 US regions). All stores opened before 2024, so every store is a comparable
+      store for 2025-2026 year-over-year analysis. Join key store_id appears on sales, traffic,
+      inventory, returns, support cases, NPS, labor and employee tables. Use for store names,
+      formats, regions, store locations (latitude/longitude for maps) and the DC that replenishes
+      each store.
+    primary_key: [store_id]
+    foreign_keys:
+      - {columns: [serving_dc_id], references: distribution_centers, ref_columns: [dc_id]}
+    columns:
+      - {name: store_id, type: STRING, comment: "Unique store identifier, format 'ST-###' (e.g. 'ST-001' = Seattle Flagship). Primary key."}
+      - {name: store_name, type: STRING, comment: "Store display name, e.g. 'Seattle Flagship', 'Houston Galleria', 'Portland Pearl District'. Unique and spelled identically in every table."}
+      - {name: store_format, type: STRING, comment: "Store format. One of 'Flagship' (36-46k sq ft destination stores), 'Standard' (14-24k sq ft), 'Mountain Town' (8-12k sq ft stores in outdoor resort towns with strong seasonal swings)."}
+      - {name: region, type: STRING, comment: "Sales region. One of 'Pacific Northwest', 'California', 'Mountain West', 'Southwest', 'Midwest', 'Northeast', 'Southeast'. 'PNW' means 'Pacific Northwest'."}
+      - {name: state, type: STRING, comment: "Two-letter US state code of the store, e.g. 'WA', 'CO'."}
+      - {name: city, type: STRING, comment: "City where the store is located."}
+      - {name: latitude, type: DOUBLE, comment: "Store latitude in decimal degrees (WGS84). Use with longitude to plot stores on a map."}
+      - {name: longitude, type: DOUBLE, comment: "Store longitude in decimal degrees (WGS84). Use with latitude to plot stores on a map."}
+      - {name: open_date, type: DATE, comment: "Date the store opened."}
+      - {name: square_feet, type: INT, comment: "Selling floor area in square feet."}
+      - {name: serving_dc_id, type: STRING, comment: "Distribution center that replenishes this store, e.g. 'DC-TAC' (Tacoma). Joins to distribution_centers.dc_id."}
+      - {name: distance_to_dc_miles, type: DOUBLE, comment: "Straight-line distance in miles from the store to its serving distribution center."}
+      - {name: has_bike_shop, type: BOOLEAN, comment: "True if the store has a bike service shop (bike technicians, bike sales and repairs)."}
+
+  distribution_centers:
+    domain: supply_chain
+    comment: >-
+      Ridgeline distribution center (DC) master. Grain: one row per DC (7 DCs). Each DC replenishes the
+      stores of one region and ships that region's online orders. Join key dc_id matches
+      stores.serving_dc_id, purchase_orders.dc_id, store_replenishment_shipments.dc_id and
+      inventory_snapshots.location_id (when location_type = 'DC'). Includes latitude/longitude for maps
+      and the warehouse management system (WMS) each DC runs.
+    primary_key: [dc_id]
+    columns:
+      - {name: dc_id, type: STRING, comment: "Unique DC identifier: 'DC-TAC' (Tacoma), 'DC-RNO' (Reno), 'DC-SLC' (Salt Lake City), 'DC-DAL' (Dallas), 'DC-COL' (Columbus), 'DC-ALN' (Allentown), 'DC-ATL' (Atlanta)."}
+      - {name: dc_name, type: STRING, comment: "DC display name, e.g. 'Tacoma Distribution Center'."}
+      - {name: city, type: STRING, comment: "City of the DC site."}
+      - {name: state, type: STRING, comment: "Two-letter US state code of the DC."}
+      - {name: region_served, type: STRING, comment: "Region whose stores and shipped online orders this DC serves. Same values as stores.region."}
+      - {name: latitude, type: DOUBLE, comment: "DC latitude in decimal degrees. Use with longitude for maps."}
+      - {name: longitude, type: DOUBLE, comment: "DC longitude in decimal degrees. Use with latitude for maps."}
+      - {name: square_feet, type: INT, comment: "Building size in square feet."}
+      - {name: opened_date, type: DATE, comment: "Date the DC started operations."}
+      - {name: wms_platform, type: STRING, comment: "Warehouse management system in use: 'NextGen Cloud WMS' (Tacoma, migrated in July 2026) or 'Legacy WMS'."}
+      - {name: wms_go_live_date, type: DATE, comment: "Go-live date of the current WMS when the DC was migrated (Tacoma: 2026-07-06). Null for DCs still on the legacy WMS."}
+
+  suppliers:
+    domain: supply_chain
+    comment: >-
+      Supplier (vendor) master for finished goods. Grain: one row per supplier (32 suppliers in 13
+      countries). Join key supplier_id matches products.primary_supplier_id, purchase_orders.supplier_id
+      and supply_chain_disruptions.affected_supplier_id. Use for supplier names, country, factory
+      location (latitude/longitude for a world map), supplier tier and contract lead times.
+    primary_key: [supplier_id]
+    columns:
+      - {name: supplier_id, type: STRING, comment: "Unique supplier identifier, format 'SUP-##'."}
+      - {name: supplier_name, type: STRING, comment: "Supplier company name, e.g. 'Dongguan Apex Outdoor Products', 'Ningbo Polar Textiles', 'Saigon Summit Manufacturing'."}
+      - {name: country, type: STRING, comment: "Country of the main factory, e.g. 'Vietnam', 'China', 'Italy', 'United States'."}
+      - {name: city, type: STRING, comment: "City of the main factory."}
+      - {name: latitude, type: DOUBLE, comment: "Factory latitude in decimal degrees. Use with longitude for a world map of suppliers."}
+      - {name: longitude, type: DOUBLE, comment: "Factory longitude in decimal degrees. Use with latitude for a world map of suppliers."}
+      - {name: supplier_tier, type: STRING, comment: "Supplier tier. One of 'Strategic' (largest, long-term contracts), 'Preferred', 'Approved'."}
+      - {name: primary_category, type: STRING, comment: "Main merchandise category the supplier makes. Same values as products.category."}
+      - {name: contract_lead_time_days, type: INT, comment: "Contracted lead time in days from PO order date to promised delivery at the DC."}
+      - {name: default_transport_mode, type: STRING, comment: "Usual inbound transport mode: 'Ocean' (Asia and Europe) or 'Truck' (North America)."}
+      - {name: payment_terms_days, type: INT, comment: "Payment terms in days (net days after invoice)."}
+      - {name: active_since, type: DATE, comment: "Date the supplier relationship started."}
+      - {name: sustainability_rating, type: STRING, comment: "Latest sustainability audit grade: 'A' (best), 'B' or 'C'."}
+
+  products:
+    domain: shared
+    comment: >-
+      Product (SKU) master for everything Ridgeline sells. Grain: one row per SKU (style/colorway),
+      378 SKUs. Join key sku matches sales, returns, support cases, purchase orders and inventory.
+      Hierarchy: category > subcategory > product_line > sku. 'Ridgeline' is the private-label (own)
+      brand. list_price and unit_cost are current values in USD.
+    primary_key: [sku]
+    foreign_keys:
+      - {columns: [primary_supplier_id], references: suppliers, ref_columns: [supplier_id]}
+    columns:
+      - {name: sku, type: STRING, comment: "Stock keeping unit (SKU) identifier, format '<2-letter subcategory code>-####', e.g. 'TN-1224'. Primary key."}
+      - {name: product_name, type: STRING, comment: "Full product name incl. brand, gender and color, e.g. 'Ridgeline TrailPeak 2P Ultralight Tent', 'Ridgeline Storm Shell Rain Jacket - Women's - Slate Blue'."}
+      - {name: brand, type: STRING, comment: "Brand. 'Ridgeline' = private label (own brand). Third-party brands include 'Alpenglow', 'Trailhound', 'Granite Peak', 'Kestrel Cycles', 'Summit Edge', 'Driftwood Paddle', 'Lumen Trail', 'Basalt'."}
+      - {name: product_line, type: STRING, comment: "Product family / model line, e.g. 'TrailPeak' (Ridgeline backpacking tents), 'Storm Shell' (rain jackets), 'Volt' (e-bikes). Users often name the line, e.g. 'TrailPeak tents'."}
+      - {name: is_private_label, type: BOOLEAN, comment: "True for Ridgeline own-brand products (higher margin than third-party brands)."}
+      - {name: category, type: STRING, comment: "Merchandise category. One of 'Footwear', 'Outerwear', 'Apparel', 'Camping', 'Packs', 'Climbing', 'Cycling', 'Water Sports', 'Snow Sports', 'Electronics', 'Accessories & Nutrition'."}
+      - {name: subcategory, type: STRING, comment: "Merchandise subcategory, e.g. 'Hiking Boots', 'Rain Jackets', 'Insulated Jackets', 'Tents', 'E-Bikes', 'Ski Gloves & Mitts'."}
+      - {name: gender, type: STRING, comment: "Target gender. Exact values: Men's, Women's, Unisex."}
+      - {name: color, type: STRING, comment: "Colorway for apparel, footwear and daypacks. Null for single-color products."}
+      - {name: season, type: STRING, comment: "Merchandise season: 'Spring/Summer', 'Fall/Winter' or 'All-Season'."}
+      - {name: list_price, type: "DECIMAL(10,2)", comment: "Current regular retail price per unit in USD (before discounts)."}
+      - {name: unit_cost, type: "DECIMAL(10,2)", comment: "Current landed cost per unit in USD (supplier price incl. freight and duty)."}
+      - {name: primary_supplier_id, type: STRING, comment: "Supplier that manufactures this SKU. Joins to suppliers.supplier_id."}
+      - {name: launch_date, type: DATE, comment: "Date the product was first offered."}
+      - {name: product_status, type: STRING, comment: "'Active' or 'Discontinued'."}
+      - {name: is_online_exclusive, type: BOOLEAN, comment: "True if the SKU is sold only online and not stocked in stores."}
+
+  metro_markets:
+    domain: shared
+    comment: >-
+      US metro market reference with demographics and the distance to the nearest Ridgeline store and
+      DC. Grain: one row per metro area (132 metros). Join key metro_id matches customers.metro_id and
+      sales_order_lines.metro_id. Use for market sizing, whitespace / new store location analysis
+      (metros with no store within 100 miles) and maps (latitude/longitude = metro center).
+    primary_key: [metro_id]
+    foreign_keys:
+      - {columns: [nearest_store_id], references: stores, ref_columns: [store_id]}
+      - {columns: [nearest_dc_id], references: distribution_centers, ref_columns: [dc_id]}
+    columns:
+      - {name: metro_id, type: STRING, comment: "Unique metro identifier, format 'MK-###'."}
+      - {name: metro_name, type: STRING, comment: "Metro name with state, e.g. 'Raleigh-Durham, NC', 'Kansas City, MO', 'Seattle, WA'."}
+      - {name: state, type: STRING, comment: "Primary two-letter state code of the metro."}
+      - {name: region, type: STRING, comment: "Ridgeline region the metro belongs to. Same values as stores.region."}
+      - {name: latitude, type: DOUBLE, comment: "Metro center latitude in decimal degrees. Use with longitude for maps."}
+      - {name: longitude, type: DOUBLE, comment: "Metro center longitude in decimal degrees. Use with latitude for maps."}
+      - {name: population, type: INT, comment: "Metro population (approximate)."}
+      - {name: households, type: INT, comment: "Number of households in the metro. Use to normalize demand, e.g. online net sales per 1,000 households."}
+      - {name: median_household_income, type: INT, comment: "Median household income in USD."}
+      - {name: nearest_store_id, type: STRING, comment: "Closest Ridgeline store to the metro center. Joins to stores.store_id."}
+      - {name: nearest_store_name, type: STRING, comment: "Name of the closest Ridgeline store."}
+      - {name: nearest_store_distance_miles, type: DOUBLE, comment: "Straight-line miles from the metro center to the nearest Ridgeline store. Over 100 miles means no store nearby (whitespace market)."}
+      - {name: nearest_dc_id, type: STRING, comment: "Geographically closest distribution center. Joins to distribution_centers.dc_id."}
+      - {name: nearest_dc_distance_miles, type: DOUBLE, comment: "Straight-line miles from the metro center to the closest DC."}
+      - {name: serving_dc_id, type: STRING, comment: "DC that ships online orders to this metro today (the DC of the metro's region)."}
+      - {name: serving_dc_distance_miles, type: DOUBLE, comment: "Straight-line miles from the metro center to its serving DC."}
+
+  customers:
+    domain: sales
+    comment: >-
+      Registered customers (loyalty members and online account holders). Grain: one row per customer
+      (about 300k). No names or contact data are stored. Join key customer_id matches
+      sales_order_lines, product_returns, customer_support_cases and nps_survey_responses. Location is
+      the home metro with approximate coordinates for maps. Anonymous in-store shoppers are not in this
+      table.
+    primary_key: [customer_id]
+    foreign_keys:
+      - {columns: [metro_id], references: metro_markets, ref_columns: [metro_id]}
+      - {columns: [home_store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: customer_id, type: STRING, comment: "Unique customer identifier, format 'C#######'."}
+      - {name: loyalty_tier, type: STRING, comment: "Loyalty program tier: 'Basecamp' (entry), 'Summit' (mid) or 'Peak' (top tier, highest spend). Also called membership level."}
+      - {name: signup_date, type: DATE, comment: "Date the customer joined the loyalty program or created an online account."}
+      - {name: age_band, type: STRING, comment: "Age group: '18-24', '25-34', '35-44', '45-54', '55-64', '65+'."}
+      - {name: metro_id, type: STRING, comment: "Home metro of the customer. Joins to metro_markets.metro_id."}
+      - {name: metro_name, type: STRING, comment: "Home metro name with state, e.g. 'Denver, CO'."}
+      - {name: state, type: STRING, comment: "Two-letter state code of the home metro."}
+      - {name: region, type: STRING, comment: "Ridgeline region of the customer's home metro. Same values as stores.region."}
+      - {name: latitude, type: DOUBLE, comment: "Approximate home latitude (metro center with jitter). Use with longitude for customer maps."}
+      - {name: longitude, type: DOUBLE, comment: "Approximate home longitude (metro center with jitter). Use with latitude for customer maps."}
+      - {name: home_store_id, type: STRING, comment: "Nearest Ridgeline store to the customer's home. Joins to stores.store_id."}
+      - {name: nearest_store_distance_miles, type: DOUBLE, comment: "Straight-line miles from the customer's home to the nearest store."}
+      - {name: marketing_opt_in, type: BOOLEAN, comment: "True if the customer accepts marketing emails."}
+
+  sales_order_lines:
+    domain: sales
+    comment: >-
+      Sales transactions at order-line grain for all channels (stores, website, mobile app, buy online
+      pick up in store). Grain: one row per product line on a customer order. Coverage: 2025-01-01 to
+      2026-12-10. An order (receipt) has one or more lines; count orders with COUNT(DISTINCT order_id).
+      Amounts are USD after discounts, excluding tax and shipping. Returns are NOT deducted (they are
+      tracked separately in product_returns). Joins: store_id -> stores, sku -> products,
+      customer_id -> customers, metro_id -> metro_markets.
+    primary_key: [order_line_id]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+      - {columns: [sku], references: products, ref_columns: [sku]}
+      - {columns: [customer_id], references: customers, ref_columns: [customer_id]}
+      - {columns: [metro_id], references: metro_markets, ref_columns: [metro_id]}
+    columns:
+      - {name: order_line_id, type: STRING, comment: "Unique order line identifier: '<order_id>-<line_number>'."}
+      - {name: order_id, type: STRING, comment: "Customer order / receipt identifier. Store orders start with 'SO-', digital orders with 'WO-'. Use COUNT(DISTINCT order_id) for number of orders or transactions."}
+      - {name: line_number, type: INT, comment: "Line number within the order, starting at 1."}
+      - {name: order_date, type: DATE, comment: "Purchase date (store transaction date or online order date)."}
+      - {name: order_month, type: DATE, comment: "First day of the order month, e.g. 2026-07-01. Use for monthly trends."}
+      - {name: channel, type: STRING, comment: "Sales channel. One of 'Store' (in-store purchase), 'Online' (website), 'Mobile App', 'BOPIS' (buy online, pick up in store). 'Digital' or 'e-commerce' means Online + Mobile App + BOPIS."}
+      - {name: is_digital_channel, type: BOOLEAN, comment: "True for Online, Mobile App and BOPIS orders (digital / e-commerce). Digital share = digital net sales / total net sales."}
+      - {name: store_id, type: STRING, comment: "Store of the sale (Store channel) or pickup store (BOPIS). Null for shipped Online and Mobile App orders."}
+      - {name: store_name, type: STRING, comment: "Store name for Store and BOPIS orders. Null for shipped digital orders."}
+      - {name: region, type: STRING, comment: "Region of the sale: the store's region for Store and BOPIS orders, the customer's home region for shipped Online and Mobile App orders. Same values as stores.region."}
+      - {name: metro_id, type: STRING, comment: "Home metro of the customer when known (all digital orders, identified store orders). Null for anonymous store sales. Joins to metro_markets.metro_id."}
+      - {name: customer_id, type: STRING, comment: "Registered customer who placed the order. Null for anonymous in-store purchases (about 45% of store orders)."}
+      - {name: customer_loyalty_tier, type: STRING, comment: "Customer loyalty tier at the time of the order: 'Basecamp', 'Summit', 'Peak', or 'Non-member' for anonymous purchases."}
+      - {name: fulfillment_dc_id, type: STRING, comment: "Distribution center that shipped the order (Online and Mobile App only). Null for Store and BOPIS."}
+      - {name: delivery_days, type: INT, comment: "Days from order to customer delivery for shipped Online and Mobile App orders. Null for Store, BOPIS and orders not yet delivered. The standard delivery promise is 5 days."}
+      - {name: is_delivered_late, type: BOOLEAN, comment: "True if a shipped digital order took longer than the 5-day delivery promise. Null for Store, BOPIS and undelivered orders."}
+      - {name: sku, type: STRING, comment: "Product sold. Joins to products.sku."}
+      - {name: category, type: STRING, comment: "Merchandise category of the product (copied from products.category)."}
+      - {name: subcategory, type: STRING, comment: "Merchandise subcategory of the product (copied from products.subcategory)."}
+      - {name: promotion_name, type: STRING, comment: "Promotion that discounted the line: 'Black Friday', 'Cyber Monday', 'Anniversary Sale', 'Winter Clearance', 'Summer Clearance', 'Spring Gear Up', 'Fourth of July', 'Holiday Gift Event' or 'Member Coupon'. Null = sold at full price."}
+      - {name: quantity, type: INT, comment: "Units sold on the line. Use SUM(quantity) for units."}
+      - {name: unit_list_price, type: "DECIMAL(10,2)", comment: "Regular list price per unit in USD at the time of sale."}
+      - {name: discount_amount, type: "DECIMAL(12,2)", comment: "Total discount on the line in USD."}
+      - {name: net_sales_amount, type: "DECIMAL(12,2)", comment: "Net sales (revenue) in USD = quantity x unit_list_price - discount_amount. Excludes tax and shipping; returns not deducted. Use SUM for sales, revenue or net sales."}
+      - {name: cogs_amount, type: "DECIMAL(12,2)", comment: "Cost of goods sold (COGS) in USD = quantity x unit cost."}
+      - {name: gross_margin_amount, type: "DECIMAL(12,2)", comment: "Gross margin in USD = net_sales_amount - cogs_amount. Gross margin % = SUM(gross_margin_amount) / SUM(net_sales_amount)."}
+      - {name: source_system, type: STRING, comment: "Technical lineage field ('POS' or 'Ecommerce'). Not for analysis."}
+      - {name: ingested_ts, type: TIMESTAMP, comment: "Technical load timestamp. Not for analysis."}
+
+  store_daily_traffic:
+    domain: sales
+    comment: >-
+      Daily store footfall from door counters with the number of in-store purchase transactions.
+      Grain: one row per store per open day; stores are closed on Thanksgiving and Christmas Day (no
+      row). Coverage: 2025-01-01 to 2026-12-10. Conversion rate = SUM(transactions) / SUM(visitors);
+      never average daily ratios. Joins: store_id -> stores.
+    primary_key: [store_id, traffic_date]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: store_id, type: STRING, comment: "Store identifier. Joins to stores.store_id."}
+      - {name: store_name, type: STRING, comment: "Store name (copied from stores.store_name)."}
+      - {name: region, type: STRING, comment: "Region of the store (copied from stores.region)."}
+      - {name: traffic_date, type: DATE, comment: "Calendar date of the traffic count."}
+      - {name: visitors, type: INT, comment: "Number of people entering the store (door counter). Also called footfall or traffic."}
+      - {name: transactions, type: INT, comment: "Completed in-store purchase transactions that day (equals distinct Store-channel orders in sales_order_lines)."}
+
+  purchase_orders:
+    domain: supply_chain
+    comment: >-
+      Purchase orders (POs) placed with suppliers for delivery to distribution centers, at PO-line
+      grain. Grain: one row per SKU on a PO. Coverage: POs ordered from 2024-10-01 to 2026-12-10.
+      Supplier on-time delivery (OTD) rate = share of received lines with is_on_time = true. QC reject
+      rate = SUM(quantity_rejected_qc) / SUM(quantity_received). Open and in-transit lines carry the
+      current ETA in expected_delivery_date and no actual date. Joins: supplier_id -> suppliers,
+      dc_id -> distribution_centers, sku -> products.
+    primary_key: [po_line_id]
+    foreign_keys:
+      - {columns: [supplier_id], references: suppliers, ref_columns: [supplier_id]}
+      - {columns: [dc_id], references: distribution_centers, ref_columns: [dc_id]}
+      - {columns: [sku], references: products, ref_columns: [sku]}
+    columns:
+      - {name: po_line_id, type: STRING, comment: "Unique PO line identifier: '<po_number>-<line>'."}
+      - {name: po_number, type: STRING, comment: "Purchase order number, e.g. 'PO-2610-01234'. One PO has several lines."}
+      - {name: supplier_id, type: STRING, comment: "Supplier the PO was placed with. Joins to suppliers.supplier_id."}
+      - {name: supplier_name, type: STRING, comment: "Supplier name (copied from suppliers.supplier_name)."}
+      - {name: dc_id, type: STRING, comment: "Receiving distribution center. Joins to distribution_centers.dc_id."}
+      - {name: sku, type: STRING, comment: "Product ordered. Joins to products.sku."}
+      - {name: category, type: STRING, comment: "Merchandise category of the SKU (copied from products)."}
+      - {name: subcategory, type: STRING, comment: "Merchandise subcategory of the SKU (copied from products)."}
+      - {name: order_date, type: DATE, comment: "Date the PO was placed with the supplier."}
+      - {name: promised_delivery_date, type: DATE, comment: "Delivery date at the DC committed by the supplier."}
+      - {name: expected_delivery_date, type: DATE, comment: "Current expected arrival date at the DC (ETA) for open and in-transit lines; equals the actual date for received lines. Null for cancelled lines."}
+      - {name: actual_delivery_date, type: DATE, comment: "Date the goods were received at the DC. Null if not yet received or cancelled."}
+      - {name: po_status, type: STRING, comment: "PO line status: 'Received', 'In Transit' (shipped, not yet arrived), 'Open' (not yet shipped) or 'Cancelled'."}
+      - {name: transport_mode, type: STRING, comment: "Inbound transport mode: 'Ocean', 'Air' (expedited) or 'Truck'."}
+      - {name: quantity_ordered, type: INT, comment: "Units ordered."}
+      - {name: quantity_received, type: INT, comment: "Units received at the DC (0 until received)."}
+      - {name: quantity_rejected_qc, type: INT, comment: "Received units rejected at inbound quality control (QC) inspection. Also called QC rejects or defects found at receiving."}
+      - {name: unit_cost, type: "DECIMAL(10,2)", comment: "Purchase cost per unit in USD."}
+      - {name: po_line_value_amount, type: "DECIMAL(12,2)", comment: "Ordered value in USD = quantity_ordered x unit_cost. Use SUM for PO spend."}
+      - {name: days_late, type: INT, comment: "Days between promised and actual (or expected) delivery. Positive = late; 0 or negative = on time or early. Null for cancelled lines."}
+      - {name: is_on_time, type: BOOLEAN, comment: "True if received on or before the promised date. Null when not yet received or cancelled."}
+
+  inventory_snapshots:
+    domain: supply_chain
+    comment: >-
+      Weekly inventory position by location and SKU, taken every Sunday from 2025-01-05 to 2026-12-06.
+      Grain: one row per location (store or DC) per SKU per snapshot week; stores only have rows for
+      SKUs stocked in their region. Stockout = on_hand_units = 0. Stockout rate = share of rows with
+      is_stockout = true for the chosen locations, SKUs and weeks. Always filter location_type
+      ('Store' or 'DC') because store and DC stock behave differently. Joins: sku -> products;
+      location_id -> stores.store_id (location_type 'Store') or distribution_centers.dc_id
+      (location_type 'DC').
+    primary_key: [snapshot_date, location_id, sku]
+    foreign_keys:
+      - {columns: [sku], references: products, ref_columns: [sku]}
+    columns:
+      - {name: snapshot_date, type: DATE, comment: "Week-ending Sunday of the snapshot."}
+      - {name: location_type, type: STRING, comment: "'Store' or 'DC'."}
+      - {name: location_id, type: STRING, comment: "store_id (e.g. 'ST-001') for stores or dc_id (e.g. 'DC-SLC') for DCs."}
+      - {name: location_name, type: STRING, comment: "Store name or DC name."}
+      - {name: region, type: STRING, comment: "Region of the store, or region served by the DC. Same values as stores.region."}
+      - {name: sku, type: STRING, comment: "Product. Joins to products.sku."}
+      - {name: category, type: STRING, comment: "Merchandise category of the SKU (copied from products)."}
+      - {name: subcategory, type: STRING, comment: "Merchandise subcategory of the SKU (copied from products)."}
+      - {name: on_hand_units, type: INT, comment: "Units physically on hand at the location at snapshot time."}
+      - {name: on_order_units, type: INT, comment: "Units on order and not yet received (open store replenishment for stores, open POs for DCs)."}
+      - {name: safety_stock_units, type: INT, comment: "Target minimum stock (safety stock) for the location and SKU."}
+      - {name: avg_weekly_demand_units, type: DOUBLE, comment: "Planning forecast of average weekly unit demand for the location and SKU."}
+      - {name: weeks_of_supply, type: DOUBLE, comment: "Weeks of supply = on_hand_units / avg_weekly_demand_units. Targets: about 4-5 weeks for stores, 6-8 weeks for DCs; below 2 weeks is at risk. Also called weeks of cover."}
+      - {name: is_stockout, type: BOOLEAN, comment: "True if on_hand_units = 0 (out of stock)."}
+      - {name: is_below_safety_stock, type: BOOLEAN, comment: "True if on_hand_units is below safety_stock_units."}
+
+  store_replenishment_shipments:
+    domain: supply_chain
+    comment: >-
+      Outbound truck shipments from distribution centers to stores (store replenishment). Grain: one row
+      per DC-to-store shipment; each store receives two shipments a week (Monday and Thursday).
+      Coverage: 2025-01-01 to 2026-12-10. Replenishment on-time rate = share of delivered shipments
+      with is_on_time = true. Fill rate = SUM(units_shipped) / SUM(units_requested). Joins:
+      dc_id -> distribution_centers, store_id -> stores.
+    primary_key: [shipment_id]
+    foreign_keys:
+      - {columns: [dc_id], references: distribution_centers, ref_columns: [dc_id]}
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: shipment_id, type: STRING, comment: "Unique shipment identifier, format 'SH-######'."}
+      - {name: dc_id, type: STRING, comment: "Shipping distribution center. Joins to distribution_centers.dc_id."}
+      - {name: store_id, type: STRING, comment: "Receiving store. Joins to stores.store_id."}
+      - {name: store_name, type: STRING, comment: "Receiving store name (copied from stores)."}
+      - {name: region, type: STRING, comment: "Region of the receiving store."}
+      - {name: ship_date, type: DATE, comment: "Date the truck left the DC."}
+      - {name: planned_delivery_date, type: DATE, comment: "Scheduled arrival date at the store."}
+      - {name: actual_delivery_date, type: DATE, comment: "Actual arrival date at the store. Null while in transit."}
+      - {name: shipment_status, type: STRING, comment: "'Delivered' or 'In Transit'."}
+      - {name: is_on_time, type: BOOLEAN, comment: "True if delivered on or before the planned date. Null while in transit."}
+      - {name: days_late, type: INT, comment: "Days delivered after the planned date (0 = on time). Null while in transit."}
+      - {name: units_requested, type: INT, comment: "Units the store's replenishment order requested."}
+      - {name: units_shipped, type: INT, comment: "Units actually loaded and shipped. Lower than requested when the DC short-ships."}
+      - {name: carrier, type: STRING, comment: "Carrier: 'Ridgeline Private Fleet', 'Summit Freight', 'Interstate LTL Partners' or 'Cascade Carriers'."}
+      - {name: distance_miles, type: DOUBLE, comment: "Straight-line miles from DC to store."}
+      - {name: freight_cost_amount, type: "DECIMAL(12,2)", comment: "Freight cost of the shipment in USD."}
+
+  supply_chain_disruptions:
+    domain: supply_chain
+    comment: >-
+      Log of supply chain disruption events (weather, port congestion, supplier quality or capacity
+      issues, system cutovers, carrier capacity) with affected DC, supplier or region, dates, severity
+      and estimated financial impact. Grain: one row per event (2025-2026). Use to explain root causes
+      of late deliveries, stockouts and sales dips. Joins: affected_dc_id -> distribution_centers,
+      affected_supplier_id -> suppliers.
+    primary_key: [disruption_id]
+    foreign_keys:
+      - {columns: [affected_dc_id], references: distribution_centers, ref_columns: [dc_id]}
+      - {columns: [affected_supplier_id], references: suppliers, ref_columns: [supplier_id]}
+    columns:
+      - {name: disruption_id, type: STRING, comment: "Unique event identifier, format 'SCD-YYYY-###'."}
+      - {name: disruption_type, type: STRING, comment: "Event type: 'Weather', 'Port Congestion', 'Labor Shortage', 'Supplier Capacity', 'Supplier Quality', 'Carrier Capacity', 'System Outage', 'System Cutover' or 'Equipment Shortage'."}
+      - {name: title, type: STRING, comment: "Short event title, e.g. 'Tacoma DC WMS migration to NextGen Cloud WMS'."}
+      - {name: affected_dc_id, type: STRING, comment: "Distribution center affected, if any. Joins to distribution_centers.dc_id."}
+      - {name: affected_supplier_id, type: STRING, comment: "Supplier affected, if any. Joins to suppliers.supplier_id."}
+      - {name: affected_region, type: STRING, comment: "Store region mainly affected, if any. Same values as stores.region."}
+      - {name: start_date, type: DATE, comment: "First day of the disruption."}
+      - {name: end_date, type: DATE, comment: "Last day of the disruption. Null = still ongoing."}
+      - {name: severity, type: STRING, comment: "Severity: 'Low', 'Medium', 'High' or 'Critical'."}
+      - {name: disruption_status, type: STRING, comment: "'Resolved' or 'Ongoing'."}
+      - {name: estimated_impact_amount, type: "DECIMAL(12,2)", comment: "Finance estimate of the financial impact in USD (lost sales plus extra cost)."}
+      - {name: description, type: STRING, comment: "Narrative of what happened, the impact and the resolution."}
+
+  customer_support_cases:
+    domain: customer_experience
+    comment: >-
+      Customer care cases (tickets) from all contact channels. Grain: one row per case. Coverage: cases
+      created 2025-01-01 to 2026-12-10. SLA attainment = share of cases with is_sla_breached = false.
+      Resolution SLA targets by priority come from the Customer Care SLA & Escalation Playbook: P1 24h,
+      P2 48h, P3 72h, P4 120h. CSAT is a 1-5 survey score answered for about 40% of closed cases.
+      Joins: customer_id -> customers, sku -> products, store_id -> stores; order_id matches the
+      order_id of sales orders.
+    primary_key: [case_id]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+      - {columns: [sku], references: products, ref_columns: [sku]}
+      - {columns: [customer_id], references: customers, ref_columns: [customer_id]}
+    columns:
+      - {name: case_id, type: STRING, comment: "Unique case identifier, format 'CS-########'."}
+      - {name: created_ts, type: TIMESTAMP, comment: "Timestamp the case was opened."}
+      - {name: created_date, type: DATE, comment: "Date the case was opened. Use for trends."}
+      - {name: closed_ts, type: TIMESTAMP, comment: "Timestamp the case was resolved and closed. Null for open cases."}
+      - {name: contact_channel, type: STRING, comment: "How the customer contacted us: 'Phone', 'Chat', 'Email', 'In-Store' or 'Social'."}
+      - {name: customer_id, type: STRING, comment: "Customer who raised the case. Joins to customers.customer_id."}
+      - {name: order_id, type: STRING, comment: "Related sales order, if any. Null for general questions."}
+      - {name: sku, type: STRING, comment: "Related product, if any. Joins to products.sku."}
+      - {name: store_id, type: STRING, comment: "Related store (store purchases and in-store contacts). Null otherwise."}
+      - {name: store_name, type: STRING, comment: "Related store name. Null when no store is involved."}
+      - {name: region, type: STRING, comment: "Region of the related store, otherwise the customer's home region."}
+      - {name: case_category, type: STRING, comment: "Case reason. One of 'Order Status / Late Delivery', 'Out of Stock / Backorder', 'Product Defect', 'Warranty Claim', 'Sizing & Fit', 'Return / Refund', 'Billing / Payment', 'Loyalty Program', 'Product Advice'."}
+      - {name: priority, type: STRING, comment: "Case priority: 'P1' (safety or critical, 24h SLA), 'P2' (high: defects, warranty, badly late orders, 48h), 'P3' (standard, 72h), 'P4' (low: advice, loyalty, 120h)."}
+      - {name: sla_target_hours, type: INT, comment: "Resolution SLA target in hours for the case priority (P1 24, P2 48, P3 72, P4 120)."}
+      - {name: first_response_minutes, type: INT, comment: "Minutes from case creation to the first agent response."}
+      - {name: resolution_hours, type: DOUBLE, comment: "Hours from creation to closure. Null for open cases."}
+      - {name: is_sla_breached, type: BOOLEAN, comment: "True if resolution took longer than sla_target_hours, or an open case is already older than its target."}
+      - {name: case_status, type: STRING, comment: "'Closed' or 'Open'."}
+      - {name: was_escalated, type: BOOLEAN, comment: "True if the case was escalated to a supervisor or specialist team."}
+      - {name: csat_score, type: INT, comment: "Customer satisfaction (CSAT) survey score 1-5 (5 = very satisfied). Null if the customer did not answer. Report AVG(csat_score) or share of 4-5 scores."}
+      - {name: source_system, type: STRING, comment: "Technical lineage field. Not for analysis."}
+      - {name: ingested_ts, type: TIMESTAMP, comment: "Technical load timestamp. Not for analysis."}
+
+  product_returns:
+    domain: customer_experience
+    comment: >-
+      Customer returns linked to the original sales order line. Grain: one row per returned order
+      line. Coverage: returns processed 2025-01-01 to 2026-12-10. refund_amount is the USD refunded.
+      Return rate needs units sold from sales data: returned units / units sold for the same products
+      and purchase period. Joins: sku -> products, store_id -> stores, customer_id -> customers;
+      order_id and order_line_id match sales orders.
+    primary_key: [return_id]
+    foreign_keys:
+      - {columns: [sku], references: products, ref_columns: [sku]}
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+      - {columns: [customer_id], references: customers, ref_columns: [customer_id]}
+    columns:
+      - {name: return_id, type: STRING, comment: "Unique return identifier, format 'RT-##########'."}
+      - {name: order_line_id, type: STRING, comment: "Original sales order line that was returned."}
+      - {name: order_id, type: STRING, comment: "Original sales order."}
+      - {name: sku, type: STRING, comment: "Returned product. Joins to products.sku."}
+      - {name: category, type: STRING, comment: "Merchandise category of the returned product (copied from products)."}
+      - {name: subcategory, type: STRING, comment: "Merchandise subcategory of the returned product (copied from products)."}
+      - {name: customer_id, type: STRING, comment: "Customer who returned the item. Null for anonymous store purchases."}
+      - {name: original_channel, type: STRING, comment: "Channel of the original purchase: 'Store', 'Online', 'Mobile App' or 'BOPIS'."}
+      - {name: store_id, type: STRING, comment: "Store where the item was returned. Null for mail returns."}
+      - {name: store_name, type: STRING, comment: "Store where the item was returned. Null for mail returns."}
+      - {name: region, type: STRING, comment: "Region of the return store, or the customer's home region for mail returns."}
+      - {name: purchase_date, type: DATE, comment: "Date of the original purchase."}
+      - {name: return_date, type: DATE, comment: "Date the return was processed."}
+      - {name: days_since_purchase, type: INT, comment: "Days between purchase and return."}
+      - {name: return_channel, type: STRING, comment: "'In-Store' or 'Mail'."}
+      - {name: return_reason, type: STRING, comment: "Reason given: 'Wrong Size/Fit', 'Defective/Damaged', 'Not as Described', 'Changed Mind', 'Unwanted Gift', 'Arrived Late' or 'Better Price Found'."}
+      - {name: quantity_returned, type: INT, comment: "Units returned. Use SUM(quantity_returned) for returned units."}
+      - {name: refund_amount, type: "DECIMAL(12,2)", comment: "Amount refunded to the customer in USD."}
+      - {name: disposition, type: STRING, comment: "What happened to the item: 'Restock', 'Open Box Resale', 'Return to Vendor' (defects charged back to supplier) or 'Destroy'."}
+      - {name: is_warranty_claim, type: BOOLEAN, comment: "True if the return was handled as a warranty claim (defect reported after the 60-day return window)."}
+      - {name: source_system, type: STRING, comment: "Technical lineage field. Not for analysis."}
+      - {name: ingested_ts, type: TIMESTAMP, comment: "Technical load timestamp. Not for analysis."}
+
+  nps_survey_responses:
+    domain: customer_experience
+    comment: >-
+      Net Promoter Score (NPS) survey responses collected after store purchases, online purchases and
+      support interactions. Grain: one row per response. Coverage: 2025-01-01 to 2026-12-10.
+      NPS = % promoters (score 9-10) minus % detractors (score 0-6), from -100 to +100:
+      100 * (COUNT_IF(nps_category = 'Promoter') - COUNT_IF(nps_category = 'Detractor')) / COUNT(*).
+      Never report the average nps_score as NPS. Joins: customer_id -> customers, store_id -> stores;
+      order_id matches sales orders, case_id matches customer_support_cases.
+    primary_key: [response_id]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+      - {columns: [customer_id], references: customers, ref_columns: [customer_id]}
+    columns:
+      - {name: response_id, type: STRING, comment: "Unique survey response identifier."}
+      - {name: response_date, type: DATE, comment: "Date the survey was answered."}
+      - {name: touchpoint, type: STRING, comment: "Experience surveyed: 'Store Purchase', 'Online Purchase' or 'Support Interaction'."}
+      - {name: customer_id, type: STRING, comment: "Responding customer. Joins to customers.customer_id."}
+      - {name: order_id, type: STRING, comment: "Related order for purchase surveys. Null for support surveys."}
+      - {name: case_id, type: STRING, comment: "Related support case for support surveys. Null otherwise."}
+      - {name: store_id, type: STRING, comment: "Store of the purchase (Store Purchase touchpoint; also BOPIS pickups). Null otherwise."}
+      - {name: store_name, type: STRING, comment: "Store name for store purchase surveys. Null otherwise."}
+      - {name: region, type: STRING, comment: "Region of the store, otherwise the customer's home region."}
+      - {name: nps_score, type: INT, comment: "Likelihood to recommend Ridgeline, 0-10."}
+      - {name: nps_category, type: STRING, comment: "'Promoter' (9-10), 'Passive' (7-8) or 'Detractor' (0-6)."}
+      - {name: comment_theme, type: STRING, comment: "Main theme of the comment (coded): 'Staff Knowledge', 'Product Availability', 'Delivery Speed', 'Product Quality', 'Price & Value', 'Store Experience', 'Returns Process', 'Checkout & App', 'Support Experience'."}
+      - {name: comment_text, type: STRING, comment: "Free-text verbatim comment (about 65% of responses). Null when the customer left no comment."}
+
+  employees:
+    domain: people
+    comment: >-
+      Store employee roster with hire and termination history (HR). Grain: one row per employment
+      record. Covers everyone employed in the 62 stores at any time from 2025-01-01 to 2026-12-10,
+      incl. seasonal holiday hires (is_seasonal_hire = true). No names or personal data. Joins:
+      store_id -> stores.
+    primary_key: [employee_id]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: employee_id, type: STRING, comment: "Unique employee identifier, format 'E######'."}
+      - {name: store_id, type: STRING, comment: "Store the employee works in. Joins to stores.store_id."}
+      - {name: store_name, type: STRING, comment: "Store name (copied from stores)."}
+      - {name: region, type: STRING, comment: "Region of the store."}
+      - {name: job_role, type: STRING, comment: "Role: 'Store Manager', 'Assistant Store Manager', 'Department Lead', 'Sales Associate', 'Gear Specialist', 'Bike Technician', 'Cashier' or 'Stock Associate'. 'Associates' usually means Sales Associate, Gear Specialist, Cashier and Stock Associate."}
+      - {name: employment_type, type: STRING, comment: "'Full-time', 'Part-time' or 'Seasonal' (temporary holiday hire)."}
+      - {name: is_seasonal_hire, type: BOOLEAN, comment: "True if hired for the holiday season (October-November hiring wave)."}
+      - {name: hire_date, type: DATE, comment: "Start date of the employment."}
+      - {name: termination_date, type: DATE, comment: "Last day of employment. Null = still employed (active)."}
+      - {name: termination_type, type: STRING, comment: "'Voluntary' (quit), 'Involuntary' (let go) or 'Seasonal End' (planned end of a seasonal contract). Null for active employees."}
+      - {name: termination_reason, type: STRING, comment: "Detailed reason, e.g. 'Voluntary - Pay', 'Voluntary - Schedule', 'Voluntary - Manager Relationship', 'Involuntary - Performance', 'Seasonal End'."}
+      - {name: employment_status, type: STRING, comment: "'Active' or 'Terminated' as of 2026-12-10."}
+      - {name: tenure_months, type: INT, comment: "Months employed, until termination or 2026-12-10."}
+      - {name: hourly_rate, type: "DECIMAL(10,2)", comment: "Hourly pay rate in USD (salaried store managers converted to an hourly equivalent)."}
+      - {name: is_certified_gear_specialist, type: BOOLEAN, comment: "True if the employee holds Ridgeline's Gear Specialist product-knowledge certification (fitting, technical advice)."}
+      - {name: certification_date, type: DATE, comment: "Date the Gear Specialist certification was earned. Null if not certified."}
+
+  store_workforce_monthly:
+    domain: people
+    comment: >-
+      Monthly workforce KPIs per store derived from the employee roster (gold table). Grain: one row
+      per store per calendar month from 2025-01 to 2026-12 (December 2026 is partial, through
+      2026-12-10). Turnover excludes seasonal holiday hires. Annualized turnover for any set of stores
+      and months = SUM(voluntary_terminations + involuntary_terminations) / SUM(avg_headcount_permanent)
+      * 12. Never average annualized_turnover_rate across rows. Joins: store_id -> stores.
+    primary_key: [store_id, month_start]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: store_id, type: STRING, comment: "Store identifier. Joins to stores.store_id."}
+      - {name: store_name, type: STRING, comment: "Store name (copied from stores)."}
+      - {name: region, type: STRING, comment: "Region of the store."}
+      - {name: month_start, type: DATE, comment: "First day of the month, e.g. 2026-07-01."}
+      - {name: headcount_end_total, type: INT, comment: "Active employees at month end incl. seasonal hires."}
+      - {name: headcount_end_permanent, type: INT, comment: "Active non-seasonal employees at month end."}
+      - {name: seasonal_headcount_end, type: INT, comment: "Active seasonal hires at month end."}
+      - {name: avg_headcount_permanent, type: DOUBLE, comment: "Average of start- and end-of-month non-seasonal headcount (turnover denominator)."}
+      - {name: hires_total, type: INT, comment: "Employees hired in the month incl. seasonal hires."}
+      - {name: seasonal_hires, type: INT, comment: "Seasonal holiday hires that started in the month."}
+      - {name: voluntary_terminations, type: INT, comment: "Non-seasonal employees who quit in the month."}
+      - {name: involuntary_terminations, type: INT, comment: "Non-seasonal employees let go in the month."}
+      - {name: seasonal_separations, type: INT, comment: "Seasonal hires whose employment ended in the month."}
+      - {name: annualized_turnover_rate, type: DOUBLE, comment: "Monthly turnover annualized: (voluntary + involuntary terminations) / avg_headcount_permanent x 12, as a fraction (0.38 = 38%). For multi-month periods recompute from the counts instead of averaging this column."}
+      - {name: certified_specialist_pct, type: DOUBLE, comment: "Share (0-1) of active sales associates, gear specialists and department leads holding the Gear Specialist certification at month end."}
+      - {name: avg_tenure_months, type: DOUBLE, comment: "Average tenure in months of active non-seasonal employees at month end."}
+
+  store_labor_daily:
+    domain: people
+    comment: >-
+      Daily store labor hours and labor cost from time & attendance. Grain: one row per store per
+      open day. Coverage: 2025-01-01 to 2026-12-10. Overtime % = SUM(overtime_hours) /
+      SUM(worked_hours). Sales per labor hour (SPLH) needs net sales from sales data divided by
+      SUM(worked_hours). Joins: store_id -> stores.
+    primary_key: [store_id, work_date]
+    foreign_keys:
+      - {columns: [store_id], references: stores, ref_columns: [store_id]}
+    columns:
+      - {name: store_id, type: STRING, comment: "Store identifier. Joins to stores.store_id."}
+      - {name: store_name, type: STRING, comment: "Store name (copied from stores)."}
+      - {name: region, type: STRING, comment: "Region of the store."}
+      - {name: work_date, type: DATE, comment: "Calendar date."}
+      - {name: scheduled_hours, type: DOUBLE, comment: "Labor hours scheduled for the day."}
+      - {name: worked_hours, type: DOUBLE, comment: "Labor hours actually worked incl. overtime. Use SUM for labor hours."}
+      - {name: overtime_hours, type: DOUBLE, comment: "Hours paid at overtime rate (included in worked_hours)."}
+      - {name: call_outs, type: INT, comment: "Unplanned absences that day (sick calls, no-shows)."}
+      - {name: labor_cost_amount, type: "DECIMAL(12,2)", comment: "Labor cost in USD incl. overtime premium."}

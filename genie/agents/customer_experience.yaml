@@ -1,0 +1,151 @@
+key: customer_experience
+title: Ridgeline Customer Experience & Quality
+description: >-
+  Answers questions about Ridgeline Outdoor Co. customer experience and product quality from 2025-01-01 to
+  2026-12-10: customer support cases (volume, case categories, priorities, SLA attainment, resolution time,
+  escalations, CSAT), product returns (reasons, returned units, refunds, warranty claims, return channel), Net
+  Promoter Score (NPS) and customer comments by store, region, touchpoint and theme, and product quality
+  incidents. Also reads Ridgeline policy and procedure documents: return and refund policy, holiday 2026
+  extended returns memo, warranty policy, loyalty program terms, customer care SLA and escalation playbook, NPS
+  methodology, quality incident reports (for example QIR-2026-014 on TrailPeak tents), footwear fitting standard
+  and product guides. Includes store coordinates for maps. Does NOT have sales or units sold (Sales), inventory or
+  suppliers (Supply Chain), or employee data (People).
+volume:
+  path: /Volumes/{catalog}/{schema}/{volume}/
+  description: >-
+    Ridgeline customer experience knowledge base: customer policies (returns and refunds, holiday 2026 extended
+    returns, warranty, loyalty terms), the customer care SLA and escalation playbook (priority definitions and SLA
+    targets), NPS program methodology, product quality incident reports (QIR-2026-014 TrailPeak seam tape, QIR-2025-009
+    headlamp), footwear fitting standard and product guides. Use documents for policies, targets, root causes and
+    remedies; use tables for counts and trends.
+tables:
+  - name: customer_support_cases
+    columns:
+      case_category: {match: true, synonyms: [case reason, contact reason, ticket type]}
+      priority: {match: true, synonyms: [severity]}
+      contact_channel: {match: true, synonyms: [channel]}
+      region: {match: true}
+      store_name: {match: true}
+      case_status: {match: true}
+      is_sla_breached: {synonyms: [SLA miss, missed SLA, breach]}
+      csat_score: {synonyms: [CSAT, satisfaction score]}
+      source_system: {exclude: true}
+      ingested_ts: {exclude: true}
+  - name: product_returns
+    columns:
+      return_reason: {match: true, synonyms: [reason, why returned]}
+      return_channel: {match: true}
+      original_channel: {match: true}
+      disposition: {match: true}
+      region: {match: true}
+      store_name: {match: true}
+      category: {match: true}
+      subcategory: {match: true}
+      refund_amount: {synonyms: [refunds, refunded amount, return value]}
+      source_system: {exclude: true}
+      ingested_ts: {exclude: true}
+  - name: nps_survey_responses
+    columns:
+      touchpoint: {match: true, synonyms: [survey type]}
+      nps_category: {match: true, synonyms: [promoter, detractor, passive]}
+      comment_theme: {match: true, synonyms: [theme, topic]}
+      region: {match: true}
+      store_name: {match: true}
+      comment_text: {synonyms: [verbatim, feedback, comments]}
+  - name: products
+    columns:
+      product_line: {match: true, synonyms: [model line, product family]}
+      product_name: {match: true, synonyms: [product, item]}
+      brand: {match: true}
+      category: {match: true}
+      subcategory: {match: true}
+      unit_cost: {exclude: true}
+  - name: stores
+    columns:
+      store_name: {match: true, synonyms: [store, location]}
+      region: {match: true}
+measures:
+  - {alias: nps, name: Net Promoter Score, sql: "100 * (COUNT_IF(nps_survey_responses.nps_category = 'Promoter') - COUNT_IF(nps_survey_responses.nps_category = 'Detractor')) / COUNT(*)", synonyms: [NPS, net promoter score]}
+  - {alias: sla_attainment, name: SLA attainment, sql: "AVG(CAST(NOT customer_support_cases.is_sla_breached AS INT))", synonyms: [SLA compliance, within SLA]}
+  - {alias: avg_csat, name: Average CSAT, sql: "AVG(customer_support_cases.csat_score)", synonyms: [CSAT, customer satisfaction]}
+  - {alias: case_count, name: Cases, sql: "COUNT(customer_support_cases.case_id)", synonyms: [tickets, contacts, complaints]}
+  - {alias: returned_units, name: Returned units, sql: "SUM(product_returns.quantity_returned)", synonyms: [returns, units returned]}
+  - {alias: refunds, name: Refund amount, sql: "SUM(product_returns.refund_amount)", synonyms: [refunds, refunded]}
+filters:
+  - {name: Defect returns, sql: "product_returns.return_reason = 'Defective/Damaged'", synonyms: [defective, damaged, quality returns]}
+  - {name: SLA breached cases, sql: "customer_support_cases.is_sla_breached = true", synonyms: [missed SLA, late cases]}
+  - {name: Store purchase surveys, sql: "nps_survey_responses.touchpoint = 'Store Purchase'", synonyms: [store NPS, in-store NPS]}
+examples:
+  - question: Show store NPS for 2026 on a map
+    sql: |
+      SELECT s.store_name, s.region, s.latitude, s.longitude, COUNT(*) AS responses,
+             ROUND(100 * (COUNT_IF(n.nps_category = 'Promoter') - COUNT_IF(n.nps_category = 'Detractor')) / COUNT(*), 0) AS nps
+      FROM {catalog}.{schema}.nps_survey_responses n
+      JOIN {catalog}.{schema}.stores s ON n.store_id = s.store_id
+      WHERE n.touchpoint = 'Store Purchase' AND n.response_date BETWEEN '2026-01-01' AND '2026-12-10'
+      GROUP BY s.store_name, s.region, s.latitude, s.longitude
+      ORDER BY nps
+  - question: What is our SLA attainment and CSAT by priority and month in 2026?
+    sql: |
+      SELECT DATE_TRUNC('MONTH', c.created_date) AS case_month, c.priority, COUNT(*) AS cases,
+             ROUND(100 * AVG(CAST(NOT c.is_sla_breached AS INT)), 1) AS sla_attainment_pct,
+             ROUND(AVG(c.csat_score), 2) AS avg_csat
+      FROM {catalog}.{schema}.customer_support_cases c
+      WHERE c.created_date >= '2026-01-01'
+      GROUP BY DATE_TRUNC('MONTH', c.created_date), c.priority
+      ORDER BY case_month, c.priority
+  - question: How many TrailPeak tents were returned each month in 2026 and why?
+    sql: |
+      SELECT DATE_TRUNC('MONTH', r.return_date) AS return_month, r.return_reason,
+             SUM(r.quantity_returned) AS units_returned, ROUND(SUM(r.refund_amount), 0) AS refunds
+      FROM {catalog}.{schema}.product_returns r
+      JOIN {catalog}.{schema}.products p ON r.sku = p.sku
+      WHERE p.product_line = 'TrailPeak' AND r.return_date >= '2026-01-01'
+      GROUP BY DATE_TRUNC('MONTH', r.return_date), r.return_reason
+      ORDER BY return_month, units_returned DESC
+  - question: Which case categories grew most by region in July and August 2026?
+    sql: |
+      SELECT c.region, c.case_category,
+             COUNT_IF(c.created_date BETWEEN '2025-07-01' AND '2025-08-31') AS cases_2025,
+             COUNT_IF(c.created_date BETWEEN '2026-07-01' AND '2026-08-31') AS cases_2026
+      FROM {catalog}.{schema}.customer_support_cases c
+      WHERE c.created_date BETWEEN '2025-07-01' AND '2025-08-31' OR c.created_date BETWEEN '2026-07-01' AND '2026-08-31'
+      GROUP BY c.region, c.case_category
+      ORDER BY cases_2026 - cases_2025 DESC
+  - question: What are detractors complaining about in 2026?
+    sql: |
+      SELECT n.comment_theme, COUNT(*) AS detractor_comments, ANY_VALUE(n.comment_text) AS example_comment
+      FROM {catalog}.{schema}.nps_survey_responses n
+      WHERE n.nps_category = 'Detractor' AND n.comment_text IS NOT NULL AND n.response_date >= '2026-01-01'
+      GROUP BY n.comment_theme
+      ORDER BY detractor_comments DESC
+instructions: |
+  ## PURPOSE
+  - Customer experience and product quality of Ridgeline Outdoor Co.: support cases, SLAs, CSAT, returns, NPS and customer comments, quality incidents and customer policies.
+  - Users are customer experience, quality and store leaders.
+
+  ## DISAMBIGUATION
+  - Data covers 2025-01-01 to 2026-12-10. Interpret relative periods relative to 2026-12-10.
+  - Use the knowledge documents for policies, SLA targets, quality incident root causes and remedies; use the tables for counts, rates and trends. Cite the document when you use it.
+  - Return rate needs units sold, which this agent does not have. Report returned units and refunds and say that the rate needs sales data.
+  - Store NPS means touchpoint 'Store Purchase'. Never average nps_score; compute NPS from categories.
+  - When a map is requested, return latitude and longitude columns from stores.
+
+  ## Instructions you must follow when providing summaries
+  - State the date range used and the number of responses or cases behind each rate.
+  - Percentages with one decimal; NPS as a whole number from -100 to +100.
+sample_questions:
+  - Show store NPS on a map for 2026
+  - Are we meeting the P1 SLA target in our escalation playbook?
+  - What was the root cause of the TrailPeak tent issue and what remedy do customers get?
+  - Until when can customers return holiday 2026 purchases?
+  - What are detractors complaining about in the Pacific Northwest this summer?
+benchmarks:
+  - question: What was the store purchase NPS in 2026?
+    sql: SELECT ROUND(100 * (COUNT_IF(nps_category = 'Promoter') - COUNT_IF(nps_category = 'Detractor')) / COUNT(*), 0) AS nps FROM {catalog}.{schema}.nps_survey_responses WHERE touchpoint = 'Store Purchase' AND YEAR(response_date) = 2026
+  - question: What was P1 SLA attainment in 2026?
+    sql: SELECT ROUND(100 * AVG(CAST(NOT is_sla_breached AS INT)), 1) AS sla_attainment_pct FROM {catalog}.{schema}.customer_support_cases WHERE priority = 'P1' AND YEAR(created_date) = 2026
+  - question: How many TrailPeak units were returned as defective for purchases between April and July 2026?
+    sql: SELECT SUM(r.quantity_returned) AS units FROM {catalog}.{schema}.product_returns r JOIN {catalog}.{schema}.products p ON r.sku = p.sku WHERE p.product_line = 'TrailPeak' AND r.return_reason = 'Defective/Damaged' AND r.purchase_date BETWEEN '2026-04-01' AND '2026-07-31'
+  - question: Which store had the lowest store purchase NPS in 2026?
+    sql: SELECT store_name FROM {catalog}.{schema}.nps_survey_responses WHERE touchpoint = 'Store Purchase' AND YEAR(response_date) = 2026 GROUP BY store_name ORDER BY (COUNT_IF(nps_category = 'Promoter') - COUNT_IF(nps_category = 'Detractor')) / COUNT(*) LIMIT 1

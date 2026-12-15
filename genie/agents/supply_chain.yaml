@@ -1,0 +1,175 @@
+key: supply_chain
+title: Ridgeline Supply Chain & Inventory
+description: >-
+  Answers questions about Ridgeline Outdoor Co. supply chain from 2025-01-01 to 2026-12-10: suppliers and
+  inbound purchase orders (supplier on-time delivery, days late, QC rejects, open and in-transit POs and ETAs,
+  PO spend), weekly inventory by store and distribution center (stockouts, weeks of supply, safety stock, units
+  on order), DC-to-store replenishment shipments (on-time rate, fill rate, freight cost), the 7 distribution
+  centers and their WMS systems, supply chain disruption events with root-cause descriptions (WMS cutovers, port
+  congestion, supplier quality, weather), and distances from metro markets to DCs. Includes supplier, DC, store
+  and metro coordinates for maps. Does NOT cover sales revenue or customers (Sales), returns, support cases or
+  NPS (Customer Experience), or employees and labor (People).
+tables:
+  - name: purchase_orders
+    columns:
+      supplier_name: {match: true, synonyms: [vendor, supplier]}
+      dc_id: {match: true, synonyms: [distribution center, DC, warehouse]}
+      po_status: {match: true, synonyms: [status]}
+      category: {match: true}
+      subcategory: {match: true}
+      transport_mode: {match: true}
+      days_late: {synonyms: [delay, lateness]}
+      quantity_rejected_qc: {synonyms: [QC rejects, quality rejects, defects at receiving]}
+      is_on_time: {synonyms: [on time delivery, OTD]}
+      expected_delivery_date: {synonyms: [ETA, expected arrival]}
+  - name: inventory_snapshots
+    columns:
+      location_type: {match: true}
+      location_name: {match: true, synonyms: [store, DC, location]}
+      region: {match: true}
+      category: {match: true}
+      subcategory: {match: true}
+      is_stockout: {synonyms: [out of stock, OOS, stock out]}
+      weeks_of_supply: {synonyms: [weeks of cover, WOS, days of supply]}
+      on_hand_units: {synonyms: [stock, inventory, on hand]}
+  - name: store_replenishment_shipments
+    columns:
+      store_name: {match: true}
+      region: {match: true}
+      dc_id: {match: true}
+      carrier: {match: true}
+      shipment_status: {match: true}
+      is_on_time: {synonyms: [on time, delivery performance]}
+  - name: supply_chain_disruptions
+    columns:
+      disruption_type: {match: true, synonyms: [event type, incident type]}
+      severity: {match: true}
+      affected_region: {match: true}
+      title: {synonyms: [event, incident, disruption]}
+  - name: suppliers
+    columns:
+      supplier_name: {match: true, synonyms: [vendor, factory]}
+      country: {match: true}
+      supplier_tier: {match: true}
+      primary_category: {match: true}
+  - name: distribution_centers
+    columns:
+      dc_name: {match: true, synonyms: [distribution center, warehouse, DC]}
+      city: {match: true}
+      wms_platform: {match: true, synonyms: [WMS, warehouse system]}
+  - name: products
+    columns:
+      product_line: {match: true, synonyms: [model line, product family]}
+      product_name: {match: true, synonyms: [product, item]}
+      brand: {match: true}
+      category: {match: true}
+      subcategory: {match: true}
+  - name: stores
+    columns:
+      store_name: {match: true, synonyms: [store, location]}
+      region: {match: true}
+  - name: metro_markets
+    columns:
+      metro_name: {match: true, synonyms: [market, metro area, city]}
+      region: {match: true}
+measures:
+  - {alias: supplier_on_time_rate, name: Supplier on-time delivery rate, sql: "AVG(CASE WHEN purchase_orders.po_status = 'Received' THEN CAST(purchase_orders.is_on_time AS INT) END)", synonyms: [OTD, supplier OTD, on-time %]}
+  - {alias: avg_days_late, name: Average days late (received POs), sql: "AVG(CASE WHEN purchase_orders.po_status = 'Received' THEN purchase_orders.days_late END)", synonyms: [average delay]}
+  - {alias: qc_reject_rate, name: QC reject rate, sql: "SUM(purchase_orders.quantity_rejected_qc) / SUM(purchase_orders.quantity_received)", synonyms: [quality reject rate, defect rate at receiving]}
+  - {alias: po_spend, name: PO spend, sql: "SUM(purchase_orders.po_line_value_amount)", synonyms: [purchase value, buy value]}
+  - {alias: stockout_rate, name: Stockout rate, sql: "AVG(CAST(inventory_snapshots.is_stockout AS INT))", synonyms: [out of stock rate, OOS rate]}
+  - {alias: weeks_of_supply_total, name: Weeks of supply (aggregate), sql: "SUM(inventory_snapshots.on_hand_units) / SUM(inventory_snapshots.avg_weekly_demand_units)", synonyms: [weeks of cover]}
+  - {alias: replenishment_on_time_rate, name: Store replenishment on-time rate, sql: "AVG(CAST(store_replenishment_shipments.is_on_time AS INT))", synonyms: [DC to store on time, store delivery on time]}
+  - {alias: fill_rate, name: Replenishment fill rate, sql: "SUM(store_replenishment_shipments.units_shipped) / SUM(store_replenishment_shipments.units_requested)", synonyms: [fill rate, ship complete rate]}
+filters:
+  - {name: Store inventory, sql: "inventory_snapshots.location_type = 'Store'", synonyms: [store stock, in-store inventory]}
+  - {name: DC inventory, sql: "inventory_snapshots.location_type = 'DC'", synonyms: [warehouse stock, DC stock]}
+  - {name: Open or in-transit POs, sql: "purchase_orders.po_status IN ('Open', 'In Transit')", synonyms: [open orders, inbound pipeline, not yet received]}
+examples:
+  - question: Show our suppliers on a world map with their 2026 on-time delivery and QC reject rates
+    sql: |
+      SELECT s.supplier_name, s.country, s.latitude, s.longitude,
+             COUNT(*) AS received_po_lines,
+             ROUND(100 * AVG(CAST(po.is_on_time AS INT)), 1) AS on_time_pct,
+             ROUND(AVG(po.days_late), 1) AS avg_days_late,
+             ROUND(100 * SUM(po.quantity_rejected_qc) / SUM(po.quantity_received), 2) AS qc_reject_pct
+      FROM {catalog}.{schema}.purchase_orders po
+      JOIN {catalog}.{schema}.suppliers s ON po.supplier_id = s.supplier_id
+      WHERE po.po_status = 'Received' AND po.actual_delivery_date BETWEEN '2026-01-01' AND '2026-12-10'
+      GROUP BY s.supplier_name, s.country, s.latitude, s.longitude
+      ORDER BY on_time_pct
+  - question: What was the DC-to-store replenishment on-time rate and fill rate by DC and month in 2026?
+    sql: |
+      SELECT DATE_TRUNC('MONTH', r.ship_date) AS ship_month, r.dc_id,
+             ROUND(100 * AVG(CAST(r.is_on_time AS INT)), 1) AS on_time_pct,
+             ROUND(100 * SUM(r.units_shipped) / SUM(r.units_requested), 1) AS fill_rate_pct
+      FROM {catalog}.{schema}.store_replenishment_shipments r
+      WHERE r.shipment_status = 'Delivered' AND r.ship_date >= '2026-01-01'
+      GROUP BY DATE_TRUNC('MONTH', r.ship_date), r.dc_id
+      ORDER BY ship_month, r.dc_id
+  - question: How did the store stockout rate develop by region during summer 2026?
+    sql: |
+      SELECT i.snapshot_date, i.region, ROUND(100 * AVG(CAST(i.is_stockout AS INT)), 1) AS stockout_rate_pct
+      FROM {catalog}.{schema}.inventory_snapshots i
+      WHERE i.location_type = 'Store' AND i.snapshot_date BETWEEN '2026-06-01' AND '2026-09-30'
+      GROUP BY i.snapshot_date, i.region
+      ORDER BY i.snapshot_date, i.region
+  - question: What are the current weeks of supply at each DC for outerwear and snow sports?
+    sql: |
+      SELECT i.location_name AS dc_name, i.subcategory,
+             SUM(i.on_hand_units) AS on_hand_units,
+             ROUND(SUM(i.avg_weekly_demand_units), 0) AS weekly_demand_units,
+             ROUND(SUM(i.on_hand_units) / SUM(i.avg_weekly_demand_units), 1) AS weeks_of_supply,
+             SUM(i.on_order_units) AS on_order_units
+      FROM {catalog}.{schema}.inventory_snapshots i
+      WHERE i.location_type = 'DC'
+        AND i.snapshot_date = (SELECT MAX(inventory_snapshots.snapshot_date) FROM {catalog}.{schema}.inventory_snapshots)
+        AND i.category IN ('Outerwear', 'Snow Sports')
+      GROUP BY i.location_name, i.subcategory
+      ORDER BY weeks_of_supply
+  - question: Which open or in-transit purchase orders are running late and when will they arrive?
+    sql: |
+      SELECT po.supplier_name, po.dc_id, po.subcategory, po.po_status,
+             MIN(po.expected_delivery_date) AS first_eta, MAX(po.expected_delivery_date) AS last_eta,
+             SUM(po.quantity_ordered) AS units_on_order, ROUND(SUM(po.po_line_value_amount), 0) AS po_value
+      FROM {catalog}.{schema}.purchase_orders po
+      WHERE po.po_status IN ('Open', 'In Transit') AND po.days_late > 0
+      GROUP BY po.supplier_name, po.dc_id, po.subcategory, po.po_status
+      ORDER BY po_value DESC
+  - question: Which supply chain disruptions happened in Q3 2026?
+    sql: |
+      SELECT d.start_date, d.end_date, d.disruption_type, d.title, d.severity, d.affected_dc_id,
+             d.affected_supplier_id, d.affected_region, d.estimated_impact_amount, d.description
+      FROM {catalog}.{schema}.supply_chain_disruptions d
+      WHERE d.start_date <= '2026-09-30' AND COALESCE(d.end_date, '2026-12-10') >= '2026-07-01'
+      ORDER BY d.start_date
+instructions: |
+  ## PURPOSE
+  - Supply chain and inventory performance of Ridgeline Outdoor Co.: suppliers, purchase orders, inventory, DC operations, store replenishment and disruption events.
+  - Users are supply chain, merchandising and operations leaders.
+
+  ## DISAMBIGUATION
+  - Data covers 2025-01-01 to 2026-12-10; the latest weekly inventory snapshot is 2026-12-06. Interpret relative periods relative to those dates.
+  - "Late" means supplier POs (days_late, is_on_time) unless the user mentions stores, trucks or replenishment, then use store_replenishment_shipments.
+  - Stockout and weeks-of-supply questions must state whether they cover stores or DCs; default to stores for "stockouts in a region" and to DCs for "DC readiness".
+  - For "why" questions, check supply_chain_disruptions for events that overlap the period, DC or supplier.
+  - When a map is requested, return latitude and longitude columns.
+
+  ## Instructions you must follow when providing summaries
+  - State the date range or snapshot date used.
+  - Percentages with one decimal; money in USD.
+sample_questions:
+  - Map our suppliers by 2026 on-time delivery rate
+  - What happened to store replenishment from the Tacoma DC in summer 2026?
+  - Which DCs are at risk of running out of insulated jackets before the holidays?
+  - Which suppliers have the highest QC reject rates this year?
+  - Show the store stockout rate by region for July and August 2026
+benchmarks:
+  - question: What was the replenishment on-time rate of the Tacoma DC between 2026-07-06 and 2026-08-23?
+    sql: SELECT ROUND(100 * AVG(CAST(is_on_time AS INT)), 1) AS on_time_pct FROM {catalog}.{schema}.store_replenishment_shipments WHERE dc_id = 'DC-TAC' AND ship_date BETWEEN '2026-07-06' AND '2026-08-23'
+  - question: Which supplier had the lowest on-time delivery rate for POs received in 2026?
+    sql: SELECT supplier_name, ROUND(100 * AVG(CAST(is_on_time AS INT)), 1) AS on_time_pct FROM {catalog}.{schema}.purchase_orders WHERE po_status = 'Received' AND YEAR(actual_delivery_date) = 2026 GROUP BY supplier_name ORDER BY on_time_pct LIMIT 1
+  - question: What is the QC reject rate for TrailPeak tents received between April and July 2026?
+    sql: SELECT ROUND(100 * SUM(po.quantity_rejected_qc) / SUM(po.quantity_received), 1) AS reject_pct FROM {catalog}.{schema}.purchase_orders po JOIN {catalog}.{schema}.products p ON po.sku = p.sku WHERE p.product_line = 'TrailPeak' AND po.po_status = 'Received' AND po.actual_delivery_date BETWEEN '2026-04-01' AND '2026-07-31'
+  - question: How many open or in-transit Ningbo Polar Textiles PO lines for the Salt Lake City DC have an expected arrival on or after 2026-12-20?
+    sql: SELECT COUNT(*) AS po_lines FROM {catalog}.{schema}.purchase_orders WHERE supplier_name = 'Ningbo Polar Textiles' AND dc_id = 'DC-SLC' AND po_status IN ('Open', 'In Transit') AND expected_delivery_date >= '2026-12-20'
