@@ -56,3 +56,374 @@ sample_questions:
   - How big is the TrailPeak tent problem, what caused it and what did it cost us?
   - Where should we open our next store?
   - Give me an executive briefing for Q3 2026 with the top 3 issues and their root causes
+
+# domains and documents describe the evidence needed for review. Neither is sent to Genie.
+# Run these in Agent mode. Each question starts a new conversation.
+benchmarks:
+  # One domain
+  - question: >-
+      Which 2026 promotion generated more gross margin dollars, Black Friday or Cyber Monday?
+      Compare net sales, gross margin dollars and margin percentage on the promoted items only.
+    domains: [sales]
+    evaluation_note: >-
+      Name the winner by gross margin dollars and report all three measures for both promotions.
+      Use only lines tagged with that promotion across all channels, not entire orders or sale dates.
+      Divide total gross margin by total net sales for each promotion.
+    sql: |
+      SELECT promotion_name, ROUND(SUM(net_sales_amount)) AS net_sales_usd,
+             ROUND(SUM(gross_margin_amount)) AS margin_usd,
+             ROUND(100 * SUM(gross_margin_amount) / SUM(net_sales_amount), 2) AS margin_pct
+      FROM {catalog}.{schema}.sales_order_lines
+      WHERE YEAR(order_date) = 2026 AND promotion_name IN ('Black Friday', 'Cyber Monday')
+      GROUP BY promotion_name
+      ORDER BY SUM(gross_margin_amount) DESC
+
+  - question: >-
+      As of December 10, 2026, how much open or in-transit purchase order value is due to arrive after
+      Christmas Eve? Which supplier accounts for the most, in dollars and as a share of that total?
+    domains: [supply_chain]
+    evaluation_note: >-
+      Give the company total, leading supplier, its PO value and its percentage of that total.
+      Use expected arrival after December 24, including 2027 arrivals. Do not substitute promised dates,
+      count lines instead of dollars or assume all post-holiday deliveries are late.
+    sql: |
+      WITH by_supplier AS (
+        SELECT supplier_name, SUM(po_line_value_amount) AS amount
+        FROM {catalog}.{schema}.purchase_orders
+        WHERE po_status IN ('Open', 'In Transit') AND expected_delivery_date > '2026-12-24'
+        GROUP BY supplier_name
+      )
+      SELECT supplier_name, ROUND(amount) AS supplier_usd, ROUND(SUM(amount) OVER ()) AS total_usd,
+             ROUND(100 * amount / SUM(amount) OVER (), 2) AS share_pct
+      FROM by_supplier
+      ORDER BY amount DESC, supplier_name
+      LIMIT 1
+
+  - question: >-
+      Which region had the highest share of seasonal staff at the end of November 2026?
+      Compare its seasonal and total headcounts and seasonal share with November 2025.
+      How many percentage points did the share change?
+    domains: [people]
+    evaluation_note: >-
+      Rank regions by the 2026 ratio of summed month-end headcounts, not hires or an average of store
+      percentages. Compare the same region in both years. Report both headcounts and shares, and the
+      signed difference in percentage points, not percent growth.
+    sql: |
+      WITH staff AS (
+        SELECT region, month_start, SUM(seasonal_headcount_end) AS seasonal,
+               SUM(headcount_end_total) AS total
+        FROM {catalog}.{schema}.store_workforce_monthly
+        WHERE month_start IN ('2025-11-01', '2026-11-01')
+        GROUP BY region, month_start
+      )
+      SELECT a.region, b.seasonal AS seasonal_2025, b.total AS total_2025,
+             a.seasonal AS seasonal_2026, a.total AS total_2026,
+             ROUND(100 * b.seasonal / b.total, 2) AS share_2025_pct,
+             ROUND(100 * a.seasonal / a.total, 2) AS share_2026_pct,
+             ROUND(100 * (a.seasonal / a.total - b.seasonal / b.total), 2) AS change_pp
+      FROM staff a JOIN staff b ON a.region = b.region
+      WHERE a.month_start = '2026-11-01' AND b.month_start = '2025-11-01'
+      ORDER BY a.seasonal / a.total DESC, a.region
+      LIMIT 1
+
+  - question: >-
+      For cases opened in Q3 2026, what was the gap in average CSAT between cases that met
+      the resolution SLA and those that missed it? Give both averages and the number of ratings behind each.
+    domains: [customer_experience]
+    evaluation_note: >-
+      Compare cases that missed versus met the resolution SLA, across all priorities. Use only rated cases
+      and the 1–5 score. Give both counts, both means and the direction and size of the gap in score points.
+      An association does not establish that the delay caused the difference.
+    sql: |
+      SELECT is_sla_breached, COUNT(*) AS ratings, ROUND(AVG(csat_score), 3) AS avg_csat
+      FROM {catalog}.{schema}.customer_support_cases
+      WHERE created_date BETWEEN '2026-07-01' AND '2026-09-30' AND csat_score IS NOT NULL
+      GROUP BY is_sla_breached
+
+  - question: >-
+      A customer bought a Kestrel Volt e-bike in a store on November 20, 2026, rode 18 miles and
+      changed their mind. Could they return it on January 5, 2027 under the holiday extension?
+      What if they brought it back on December 5 instead? Explain any fee and cite the policies.
+    domains: [customer_experience]
+    documents: [Holiday_2026_Extended_Returns_Memo.pdf, Ridgeline_Return_and_Refund_Policy_2026.pdf]
+    evaluation_note: >-
+      Cite the Holiday 2026 Extended Return Window memo for the e-bike exclusion and the Return & Refund
+      Policy or Kestrel Volt guide for the standard conditions. January 5 is outside the 30-day window
+      from purchase; the January 31 extension does not apply. December 5 is within 30 days, 18 miles is
+      fewer than 25 miles, and a ridden bike incurs a 10% restocking fee. Do not apply warranty rules.
+
+  # Two domains
+  - question: >-
+      Among our three busiest stores by visits in November 2026, which ran with the fewest labor hours
+      per 100 visits? Show visits, hours worked and that ratio for all three.
+    domains: [sales, people]
+    evaluation_note: >-
+      Select the top three by total visitors first, then identify the lowest hours per 100 visits
+      within that group. Show the three stores and their figures. Use actual hours, including overtime
+      once, and visits rather than transactions. Rank before rounding.
+    sql: |
+      WITH busiest AS (
+        SELECT store_name, SUM(visitors) AS visits
+        FROM {catalog}.{schema}.store_daily_traffic
+        WHERE traffic_date BETWEEN '2026-11-01' AND '2026-11-30'
+        GROUP BY store_name ORDER BY visits DESC, store_name LIMIT 3
+      ), labor AS (
+        SELECT store_name, SUM(worked_hours) AS hours_worked
+        FROM {catalog}.{schema}.store_labor_daily
+        WHERE work_date BETWEEN '2026-11-01' AND '2026-11-30'
+        GROUP BY store_name
+      )
+      SELECT store_name, visits, ROUND(hours_worked, 1) AS worked_hours,
+             ROUND(100 * hours_worked / visits, 2) AS hours_per_100_visits
+      FROM busiest JOIN labor USING (store_name)
+      ORDER BY hours_worked / visits
+
+  - question: >-
+      Which category had the most refunds per $100 of net sales on purchases made across all channels
+      in the first half of 2026? Show its sales, refunds through December 10 and dollars refunded per $100.
+    domains: [sales, customer_experience]
+    evaluation_note: >-
+      Select the category by refund dollars divided by original net sales, not refund volume or
+      returned units. Match January–June purchases on both sides, including later refunds for those
+      purchases through December 10. Use all sales in the denominator, not just returned lines.
+    sql: |
+      WITH sales AS (
+        SELECT category, SUM(net_sales_amount) AS revenue
+        FROM {catalog}.{schema}.sales_order_lines
+        WHERE order_date BETWEEN '2026-01-01' AND '2026-06-30' GROUP BY category
+      ), refunds AS (
+        SELECT category, SUM(refund_amount) AS refunded
+        FROM {catalog}.{schema}.product_returns
+        WHERE purchase_date BETWEEN '2026-01-01' AND '2026-06-30' AND return_date <= '2026-12-10'
+        GROUP BY category
+      )
+      SELECT category, ROUND(revenue) AS sales_usd, ROUND(refunded) AS refunds_usd,
+             ROUND(100 * refunded / revenue, 2) AS refunds_per_100_usd
+      FROM sales JOIN refunds USING (category)
+      ORDER BY refunded / revenue DESC, category LIMIT 1
+
+  - question: >-
+      Which Mountain West store sold the most insulated jackets in-store in November 2026?
+      How many did it sell, and how much stock did that same store have on December 6,
+      in units and weeks of supply?
+    domains: [sales, supply_chain]
+    evaluation_note: >-
+      Rank by in-store units excluding pickup orders. Use the winning store's December 6 store snapshot,
+      not its distribution center. Report sales units, on-hand units and total on-hand divided by
+      total average weekly demand for insulated jackets. Do not average SKU weeks of supply.
+    sql: |
+      WITH leader AS (
+        SELECT store_id, store_name, SUM(quantity) AS sold
+        FROM {catalog}.{schema}.sales_order_lines
+        WHERE region = 'Mountain West' AND channel = 'Store' AND subcategory = 'Insulated Jackets'
+          AND order_date BETWEEN '2026-11-01' AND '2026-11-30'
+        GROUP BY store_id, store_name ORDER BY sold DESC, store_name LIMIT 1
+      )
+      SELECT l.store_name, l.sold, SUM(i.on_hand_units) AS on_hand,
+             ROUND(SUM(i.on_hand_units) / SUM(i.avg_weekly_demand_units), 2) AS weeks_of_supply
+      FROM leader l JOIN {catalog}.{schema}.inventory_snapshots i ON l.store_id = i.location_id
+      WHERE i.location_type = 'Store' AND i.snapshot_date = '2026-12-06' AND i.subcategory = 'Insulated Jackets'
+      GROUP BY l.store_name, l.sold
+
+  - question: >-
+      In Q3 2026, did Tacoma DC's weakest month for replenishment fill rate coincide with the
+      most Pacific Northwest out-of-stock or backorder cases? Show both measures for each month,
+      using ship dates and case opening dates.
+    domains: [supply_chain, customer_experience]
+    evaluation_note: >-
+      Show July, August and September. Identify the minimum fill rate and maximum case count and
+      say whether they coincide. Divide shipped by requested units, not on-time shipments. Count
+      only Out of Stock / Backorder cases, excluding late deliveries. Do not infer causation.
+    sql: |
+      WITH supply AS (
+        SELECT MONTH(ship_date) AS mo, SUM(units_shipped) / SUM(units_requested) AS fill_rate
+        FROM {catalog}.{schema}.store_replenishment_shipments
+        WHERE dc_id = 'DC-TAC' AND ship_date BETWEEN '2026-07-01' AND '2026-09-30'
+        GROUP BY MONTH(ship_date)
+      ), cases AS (
+        SELECT MONTH(created_date) AS mo, COUNT(*) AS opened
+        FROM {catalog}.{schema}.customer_support_cases
+        WHERE region = 'Pacific Northwest' AND case_category = 'Out of Stock / Backorder'
+          AND created_date BETWEEN '2026-07-01' AND '2026-09-30'
+        GROUP BY MONTH(created_date)
+      )
+      SELECT mo, ROUND(100 * fill_rate, 2) AS fill_pct, opened
+      FROM supply JOIN cases USING (mo) ORDER BY mo
+
+  - question: >-
+      Suppose we gave one goodwill credit for each late Pacific Northwest web or app order placed during
+      the 2026 Tacoma cutover. Based on the standard delivery promise, how many orders would qualify
+      and what would it cost? Cite the Customer Care FAQ for the dates, promise and credit amount.
+    domains: [sales, customer_experience]
+    documents: [Customer_Care_FAQ.md]
+    evaluation_note: >-
+      Cite the FAQ, Orders and delivery: July 6 through August 23, 2026 inclusive, more than five days
+      from order, USD 15 per order. Count distinct late Online and Mobile App orders, not lines,
+      cases or pickup orders. Give the order count and cost. This is hypothetical exposure, not
+      evidence of credits actually issued. Do not restrict to Reno shipments.
+    sql: |
+      SELECT COUNT(DISTINCT order_id) AS late_orders, 15 * COUNT(DISTINCT order_id) AS potential_cost_usd
+      FROM {catalog}.{schema}.sales_order_lines
+      WHERE region = 'Pacific Northwest' AND channel IN ('Online', 'Mobile App')
+        AND order_date BETWEEN '2026-07-06' AND '2026-08-23' AND delivery_days > 5
+
+  # Three or more domains
+  - question: >-
+      Did Indianapolis and Denver Flagship meet both targets in the Footwear Fitting Standard in June 2026?
+      Compare month-end certification and fit-related returns as a share of footwear units bought
+      in-store that month, including later returns. Cite the standard and flag each missed target.
+    domains: [sales, customer_experience, people]
+    documents: [Footwear_Fitting_Standard_for_Store_Associates.pdf]
+    evaluation_note: >-
+      Cite the Footwear Fitting Standard (OPS-STD-021): fit returns must be below 6% of units sold and
+      at least 45% of eligible staff must be certified. Report both percentages and pass/fail per target for each
+      store. Use June month-end certification and Wrong Size/Fit units from June Store purchases
+      divided by all June Store footwear units, excluding BOPIS. Do not claim certification caused returns.
+    sql: |
+      WITH sales AS (
+        SELECT store_name, SUM(quantity) AS sold
+        FROM {catalog}.{schema}.sales_order_lines
+        WHERE channel = 'Store' AND category = 'Footwear' AND order_date BETWEEN '2026-06-01' AND '2026-06-30'
+        GROUP BY store_name
+      ), fit AS (
+        SELECT store_name, SUM(quantity_returned) AS returned
+        FROM {catalog}.{schema}.product_returns
+        WHERE original_channel = 'Store' AND category = 'Footwear' AND return_reason = 'Wrong Size/Fit'
+          AND purchase_date BETWEEN '2026-06-01' AND '2026-06-30'
+        GROUP BY store_name
+      )
+      SELECT store_name, ROUND(100 * certified_specialist_pct, 2) AS certified_pct,
+             ROUND(100 * COALESCE(returned, 0) / sold, 2) AS fit_return_pct
+      FROM {catalog}.{schema}.store_workforce_monthly JOIN sales USING (store_name) LEFT JOIN fit USING (store_name)
+      WHERE month_start = '2026-06-01' AND store_name IN ('Indianapolis', 'Denver Flagship')
+      ORDER BY store_name
+
+  - question: >-
+      Did both incoming quality and customer outcomes improve for TrailPeak tents after July 2026?
+      Compare April–July with August–September using the QC reject rate on receipts and the defect
+      return rate on purchases in each period. Explain one limitation of comparing the two rates.
+    domains: [supply_chain, sales, customer_experience]
+    evaluation_note: >-
+      Give both rates for each period and assess each trend. QC rejects are a share of units received
+      by actual receipt date. Defective/Damaged units are a share of units sold by original purchase date,
+      including later returns. Acknowledge that receipts and sales need not be the same lots or that
+      later purchases have less time to be returned. Do not equate the two populations.
+    sql: |
+      WITH qc AS (
+        SELECT IF(actual_delivery_date < '2026-08-01', 'Apr-Jul', 'Aug-Sep') AS period,
+               SUM(quantity_rejected_qc) / SUM(quantity_received) AS reject_rate
+        FROM {catalog}.{schema}.purchase_orders JOIN {catalog}.{schema}.products USING (sku)
+        WHERE product_line = 'TrailPeak' AND po_status = 'Received'
+          AND actual_delivery_date BETWEEN '2026-04-01' AND '2026-09-30' GROUP BY 1
+      ), sales AS (
+        SELECT IF(order_date < '2026-08-01', 'Apr-Jul', 'Aug-Sep') AS period, SUM(quantity) AS sold
+        FROM {catalog}.{schema}.sales_order_lines JOIN {catalog}.{schema}.products USING (sku)
+        WHERE product_line = 'TrailPeak' AND order_date BETWEEN '2026-04-01' AND '2026-09-30' GROUP BY 1
+      ), defects AS (
+        SELECT IF(purchase_date < '2026-08-01', 'Apr-Jul', 'Aug-Sep') AS period, SUM(quantity_returned) AS returned
+        FROM {catalog}.{schema}.product_returns JOIN {catalog}.{schema}.products USING (sku)
+        WHERE product_line = 'TrailPeak' AND return_reason = 'Defective/Damaged'
+          AND purchase_date BETWEEN '2026-04-01' AND '2026-09-30' GROUP BY 1
+      )
+      SELECT period, ROUND(100 * reject_rate, 2) AS qc_reject_pct,
+             ROUND(100 * COALESCE(returned, 0) / sold, 2) AS defect_return_pct
+      FROM sales JOIN qc USING (period) LEFT JOIN defects USING (period) ORDER BY period
+
+  - question: >-
+      In September 2026, which store spent more on labor and inbound freight per $100 of in-store net
+      sales: Seattle Flagship or Portland Pearl District? Show sales, labor cost, freight and the combined
+      cost per $100 for each store. Use ship dates for replenishment freight.
+    domains: [sales, people, supply_chain]
+    evaluation_note: >-
+      Compare both stores on (labor cost + inbound freight) per $100 of Store sales, excluding BOPIS.
+      Give the three dollar amounts and ratio per store and name the higher ratio. Use shipments to
+      each store, not all Tacoma freight. Do not treat the remaining sales as profit.
+    sql: |
+      WITH sales AS (
+        SELECT store_name, SUM(net_sales_amount) AS revenue
+        FROM {catalog}.{schema}.sales_order_lines
+        WHERE channel = 'Store' AND order_date BETWEEN '2026-09-01' AND '2026-09-30' GROUP BY store_name
+      ), labor AS (
+        SELECT store_name, SUM(labor_cost_amount) AS payroll
+        FROM {catalog}.{schema}.store_labor_daily
+        WHERE work_date BETWEEN '2026-09-01' AND '2026-09-30' GROUP BY store_name
+      ), inbound AS (
+        SELECT store_name, SUM(freight_cost_amount) AS freight
+        FROM {catalog}.{schema}.store_replenishment_shipments
+        WHERE ship_date BETWEEN '2026-09-01' AND '2026-09-30' GROUP BY store_name
+      )
+      SELECT store_name, ROUND(revenue) AS sales_usd, ROUND(payroll) AS labor_usd,
+             ROUND(freight) AS freight_usd, ROUND(100 * (payroll + freight) / revenue, 2) AS cost_per_100_usd
+      FROM sales JOIN labor USING (store_name) JOIN inbound USING (store_name)
+      WHERE store_name IN ('Seattle Flagship', 'Portland Pearl District')
+      ORDER BY cost_per_100_usd DESC
+
+  - question: >-
+      Which store format handled the most in-store transactions per 1,000 labor hours worked in Q3 2026?
+      Did it also process the most in-store returns of digital purchases per 1,000 hours?
+      Count returned units, include pickup orders as digital and show both rates for each format.
+    domains: [sales, customer_experience, people]
+    evaluation_note: >-
+      Compare all formats and name the leader for each measure. Count in-store purchase transactions
+      and units returned in stores during the quarter from Online, Mobile App and BOPIS purchases.
+      Assign returns to the receiving store. Divide format totals by total worked hours in that format;
+      do not average store rates or count returned lines.
+    sql: |
+      WITH checkout AS (
+        SELECT store_id, SUM(transactions) AS purchases
+        FROM {catalog}.{schema}.store_daily_traffic
+        WHERE traffic_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY store_id
+      ), digital_returns AS (
+        SELECT store_id, SUM(quantity_returned) AS units
+        FROM {catalog}.{schema}.product_returns
+        WHERE return_date BETWEEN '2026-07-01' AND '2026-09-30' AND return_channel = 'In-Store'
+          AND original_channel IN ('Online', 'Mobile App', 'BOPIS') GROUP BY store_id
+      ), labor AS (
+        SELECT store_id, SUM(worked_hours) AS hours_worked
+        FROM {catalog}.{schema}.store_labor_daily
+        WHERE work_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY store_id
+      )
+      SELECT store_format, ROUND(1000 * SUM(purchases) / SUM(hours_worked), 2) AS purchases_per_1k_hours,
+             ROUND(1000 * SUM(COALESCE(units, 0)) / SUM(hours_worked), 2) AS digital_returns_per_1k_hours
+      FROM {catalog}.{schema}.stores JOIN labor USING (store_id)
+      JOIN checkout USING (store_id) LEFT JOIN digital_returns USING (store_id)
+      GROUP BY store_format ORDER BY store_format
+
+  - question: >-
+      Which region had the highest store stockout rate in Q3 2026? How did it compare with the
+      rest of the chain combined on stockouts, store conversion, out-of-stock or backorder cases
+      opened per 10,000 store visits and overtime share? Show all four measures for both groups.
+    domains: [supply_chain, sales, customer_experience, people]
+    evaluation_note: >-
+      Identify the region by the share of store SKU snapshots stocked out, excluding DCs. Compare it
+      with the pooled remainder on stockouts, transactions per visitor, regional Out of Stock / Backorder
+      cases opened per 10,000 visits, and overtime hours as a share of hours worked. Use ratios of totals,
+      not averages of regional rates. Answer each comparison separately. Cases are a regional workload
+      measure, not proof that individual visitors complained or that overtime caused stockouts.
+    sql: |
+      WITH stock AS (
+        SELECT region, COUNT_IF(is_stockout) AS outs, COUNT(*) AS observations
+        FROM {catalog}.{schema}.inventory_snapshots
+        WHERE location_type = 'Store' AND snapshot_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY region
+      ), traffic AS (
+        SELECT region, SUM(transactions) AS purchases, SUM(visitors) AS visits
+        FROM {catalog}.{schema}.store_daily_traffic
+        WHERE traffic_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY region
+      ), cases AS (
+        SELECT region, COUNT_IF(case_category = 'Out of Stock / Backorder') AS opened
+        FROM {catalog}.{schema}.customer_support_cases
+        WHERE created_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY region
+      ), labor AS (
+        SELECT region, SUM(overtime_hours) AS ot, SUM(worked_hours) AS worked
+        FROM {catalog}.{schema}.store_labor_daily
+        WHERE work_date BETWEEN '2026-07-01' AND '2026-09-30' GROUP BY region
+      ), ranked AS (
+        SELECT *, ROW_NUMBER() OVER (ORDER BY outs / observations DESC, region) AS pos
+        FROM stock JOIN traffic USING (region) JOIN cases USING (region) JOIN labor USING (region)
+      )
+      SELECT IF(pos = 1, region, 'All other regions') AS comparison,
+             ROUND(100 * SUM(outs) / SUM(observations), 2) AS stockout_pct,
+             ROUND(100 * SUM(purchases) / SUM(visits), 2) AS conversion_pct,
+             ROUND(10000 * SUM(opened) / SUM(visits), 2) AS cases_per_10k_visits,
+             ROUND(100 * SUM(ot) / SUM(worked), 2) AS overtime_pct
+      FROM ranked GROUP BY 1 ORDER BY 1

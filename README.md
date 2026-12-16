@@ -102,9 +102,28 @@ The metadata is written for Genie and lives in Unity Catalog (from `metadata/uc_
 - 18 primary keys and 30 foreign keys, which Genie turns into join relationships.
 - Facts carry `region`, `store_name`, category and month columns, so most questions need no joins.
 
-Each agent adds only what Unity Catalog cannot hold: a routing description, entity matching and synonyms on categorical
+Each domain agent adds a routing description, entity matching and synonyms on categorical
 columns, hidden technical columns, KPI SQL expressions, 5-6 example queries, one short text instruction, sample
 questions and benchmarks.
+
+### Evaluate the parent agent
+
+Open **Ridgeline Executive Insights → Benchmarks**, select **Agent mode** and run the questions after Genie
+has indexed the documents. Review the answers and evidence in **Evaluations**. The [15 parent benchmarks](genie/agents/parent.yaml#L62)
+are separate from the sample questions and the demo script:
+
+- **One subagent (5):** promotion margins, holiday purchase orders, seasonal staffing, customer satisfaction and e-bike returns.
+- **Two subagents (5):** staffing relative to traffic, refunds per sales dollar, jacket availability, replenishment versus backorders and potential goodwill credits.
+- **Three or four subagents (5):** footwear fitting standards, TrailPeak quality trends, store costs, returns workload and a four-domain regional comparison.
+
+All 15 questions have written grading criteria. The e-bike scenario relies on policy documents alone.
+The other 14 include reference SQL, and two of those also require document citations: the goodwill credit
+calculation and the footwear standards review. Reference SQL gives the judge a comparison, not the parent
+direct access to tables. The `domains` and `documents` lists are for reviewers, not routing instructions.
+See [how Genie rates benchmarks](https://docs.databricks.com/aws/en/genie-agents/monitor#benchmarks).
+
+For an existing deployment, save any benchmarks you added in the UI before running `scripts/deploy.sh --agents-only`.
+Redeploying replaces the agent configuration, including its benchmarks.
 
 ### Planted storylines
 
@@ -129,7 +148,7 @@ two steps, because a Genie agent can only be created once its tables exist:
 | `apply_metadata` | Table and column comments, primary and foreign keys, tags |
 | `upload_documents` | Creates the volume and writes the 15 documents into it |
 | `validate_data` | Integrity checks; fails if any storyline number differs from `validation/expected.json` |
-| `validate_agent_sql` | Runs every example, benchmark and SQL snippet of the four agents against the new schema |
+| `validate_agent_sql` | Runs examples, SQL snippets and benchmark reference SQL across all five agents. It does not run or score Genie responses. |
 
 Good to know:
 - Reruns overwrite the 18 demo tables and matching document files. Deploy and destroy stop if either existing
@@ -165,7 +184,7 @@ These commands connect to your workspace using `demo.env`:
 uv run python -m datagen.generate            # all tables, about 5 minutes on serverless
 uv run python -m metadata.apply_metadata     # comments, keys, tags (rerun after every generate)
 uv run python -m validation.run_validation   # storyline checks, rewrites validation/expected.json
-uv run python -m genie.build validate        # runs every agent example, benchmark and SQL snippet
+uv run python -m genie.build validate        # checks examples, SQL snippets and benchmark reference SQL
 uv run python -m validation.run_agent_demos  # demo questions via the Agent mode API -> validation/agent_runs/
 ```
 
