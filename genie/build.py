@@ -1,7 +1,7 @@
 """Builds the Ridgeline Genie agents from genie/agents/*.yaml.
 
 Usage:
-  uv run python -m genie.build validate   # run every example, benchmark and SQL snippet against the schema
+  uv run python -m genie.build validate   # check SQL references; use Genie for actual benchmark scoring
   uv run python -m genie.build render     # write the bundle resources to resources/agents.genie_spaces.yml
 SQL and paths in agents/*.yaml use {catalog}, {schema} and {volume} placeholders. validate fills them from config.py,
 render with the bundle variables ${var.catalog}, ${var.schema} and ${var.volume}.
@@ -23,7 +23,7 @@ LEAVES = ["sales", "supply_chain", "customer_experience", "people"]
 
 
 def load(key):
-    return yaml.safe_load(open(HERE / "agents" / f"{key}.yaml"))
+    return yaml.safe_load((HERE / "agents" / f"{key}.yaml").read_text(encoding="utf-8"))
 
 
 def hid(*parts):
@@ -33,6 +33,25 @@ def hid(*parts):
 def lines(text):
     out = text.strip("\n").split("\n")
     return [ln + "\n" for ln in out[:-1]] + [out[-1]]
+
+
+def benchmark_sql(item):
+    sql = item.get("sql", "").strip()
+    if not sql and not item.get("evaluation_note", "").strip():
+        raise ValueError(f"Benchmark needs SQL or an evaluation note: {item['question']}")
+    return sql
+
+
+def benchmark(key, item):
+    question = item["question"]
+    sql = benchmark_sql(item)
+    note = item.get("evaluation_note", "").strip()
+    # Genie requires an answer object even for a document-only question.
+    result = {"id": hid(key, "bm", question), "question": [question],
+              "answer": [{"format": "SQL", "content": lines(sql) if sql else []}]}
+    if note:
+        result["evaluation_note"] = lines(note)
+    return result
 
 
 def fill(obj, catalog=None, schema=None, volume=None):
@@ -97,9 +116,8 @@ def build(a: dict) -> dict:
     if ins:
         payload["instructions"] = ins
     if a.get("benchmarks"):
-        payload["benchmarks"] = {"questions": sorted(
-            [{"id": hid(k, "bm", b["question"]), "question": [b["question"]],
-              "answer": [{"format": "SQL", "content": lines(b["sql"])}]} for b in a["benchmarks"]], key=lambda x: x["id"])}
+        questions = [benchmark(k, b) for b in a["benchmarks"]]
+        payload["benchmarks"] = {"questions": sorted(questions, key=lambda x: x["id"])}
     return payload
 
 
@@ -116,10 +134,16 @@ def run_sql(w, sql):
 def validate():
     w = config.workspace_client()
     ok = True
-    for key in LEAVES:
+    for key in [*LEAVES, "parent"]:
         a = load(key)
+        print(f"[{key}]")
         checks = [(f"example: {e['question']}", f"SELECT * FROM ({fill(e['sql'])}) LIMIT 3") for e in a.get("examples", [])]
-        checks += [(f"benchmark: {b['question']}", fill(b["sql"])) for b in a.get("benchmarks", [])]
+        for b in a.get("benchmarks", []):
+            sql = benchmark_sql(b)
+            if sql:
+                checks.append((f"benchmark: {b['question']}", fill(sql)))
+            else:
+                print(f"  SKIP SQL (evaluation note only): {b['question']}")
         for m in a.get("measures", []):
             t = next(tb["name"] for tb in a["tables"] if tb["name"] + "." in m["sql"])
             checks.append((f"measure: {m['alias']}", f"SELECT {m['sql']} FROM {config.fqn(t)} AS {t}"))
@@ -129,7 +153,6 @@ def validate():
         for x in a.get("expressions", []):
             t = next(tb["name"] for tb in a["tables"] if tb["name"] + "." in x["sql"])
             checks.append((f"expression: {x['alias']}", f"SELECT {x['sql']} FROM {config.fqn(t)} AS {t} LIMIT 1"))
-        print(f"[{key}]")
         for name, sql in checks:
             try:
                 rows = run_sql(w, sql)
