@@ -55,6 +55,16 @@ Genie Code creates or reuses two metric views and seven linked Pages. New Pages 
 As the draft owner, ask **Genie One** *“Which Ridgeline stores are on the watchlist, and why?”*
 Check that Genie One cites *Store watchlist* and flags Indianapolis, Orlando, Sacramento, Houston Galleria and Las Vegas.
 
+#### Compare a custom agent with and without Unity Ontology
+
+Run `uv sync --locked --group notebook` from the repository root with [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Open [the comparison notebook](ontology/ontology_agent_demo.ipynb) locally in VS Code or Jupyter, select the
+repository’s `.venv` kernel, choose a Unity Gateway chat model in the first cell and run all cells.
+
+The notebook reuses `demo.env`. Your profile needs access to the Pages, demo data, SQL warehouse,
+Genie One MCP service and model. It executes generated SQL and incurs compute and model charges.
+Set `PAIRS = 5` to compare repeatability. Scores use the stores returned by SQL.
+
 ### Clean up
 
 If you added Unity Ontology, use the setup summary to remove only the Pages and links you created.
@@ -225,7 +235,7 @@ It saves answers as Markdown. Use the Genie UI for maps.
 | `metadata/` | `uc_metadata.yaml` (types, comments, keys, tags) and `apply_metadata.py` |
 | `docs_volume/` | document content and the PDF/DOCX/MD builder |
 | `genie/` | agent definitions in `agents/*.yaml`; `build.py` turns them into bundle resources |
-| [`ontology/`](ontology/ridgeline_unity_ontology.md) | Optional Unity Ontology setup for Genie Code |
+| [`ontology/`](ontology/) | Optional Unity Ontology setup and custom agent comparison notebook |
 | `validation/` | data checks, `expected.json` and the Agent mode demo runner |
 
 ## License
