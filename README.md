@@ -1,8 +1,12 @@
-# Databricks Genie Subagents: Ridgeline Outdoor Co.
+# Databricks Genie Subagents and Unity Ontology for Ridgeline Outdoor Co.
 
 A ready-to-deploy demo for [Genie Agents as subagents](https://docs.databricks.com/aws/en/genie-agents/set-up#add-genie-agents-as-subagents) (Beta).
 A parent agent, **Ridgeline Executive Insights**, delegates to four domain agents built on synthetic but realistic data
 for a fictional US outdoor retailer (62 stores, 7 DCs, 32 global suppliers, web and app channels).
+
+[**Add Unity Ontology**](#add-unity-ontology-optional) to give Genie One shared business definitions and rules.
+For example, the *Store watchlist* Page defines when a store needs review, and a metric view calculates
+employee turnover and store Net Promoter Score (NPS) from the same data the subagents use.
 
 ```mermaid
 flowchart TD
@@ -38,7 +42,24 @@ Open **Ridgeline Executive Insights** from the links the script prints, switch t
 [demo script](#demo-script). Genie indexes the documents in the background, so document questions work 7 to 30 minutes
 after the first deploy.
 
-To remove everything again, run `scripts/destroy.sh`.
+### Add Unity Ontology (optional)
+
+After deploying the subagents, use **Genie Code** in the same workspace with **Unity Ontology** enabled.
+
+1. Attach [ridgeline_unity_ontology.md](ontology/ridgeline_unity_ontology.md) to a new Genie Code chat. On GitHub, choose **Download raw file**.
+2. Send **“Refer to the instructions in the attached file.”**
+3. Confirm the proposed schema, domain and five agents. Certification is optional.
+
+Genie Code creates or reuses two metric views and seven linked Pages. New Pages stay in draft.
+
+As the draft owner, ask **Genie One** *“Which Ridgeline stores are on the watchlist, and why?”*
+Check that Genie One cites *Store watchlist* and flags Indianapolis, Orlando, Sacramento, Houston Galleria and Las Vegas.
+
+### Clean up
+
+If you added Unity Ontology, use the setup summary to remove only the Pages and links you created.
+Review any new account-wide domain and tag separately. Run `scripts/destroy.sh` to remove the base demo,
+including all metric views in the demo schema. It leaves Ontology Pages and domains in place.
 
 ## Demo script
 
@@ -204,6 +225,7 @@ It saves answers as Markdown. Use the Genie UI for maps.
 | `metadata/` | `uc_metadata.yaml` (types, comments, keys, tags) and `apply_metadata.py` |
 | `docs_volume/` | document content and the PDF/DOCX/MD builder |
 | `genie/` | agent definitions in `agents/*.yaml`; `build.py` turns them into bundle resources |
+| [`ontology/`](ontology/ridgeline_unity_ontology.md) | Optional Unity Ontology setup for Genie Code |
 | `validation/` | data checks, `expected.json` and the Agent mode demo runner |
 
 ## License
