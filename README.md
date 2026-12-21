@@ -50,7 +50,9 @@ After deploying the subagents, use **Genie Code** in the same workspace with **U
 2. Send **“Refer to the instructions in the attached file.”**
 3. Confirm the proposed schema, domain and five agents. Certification is optional.
 
-Genie Code creates or reuses two metric views and seven linked Pages. New Pages stay in draft.
+Genie Code creates or reuses two metric views and seven Pages. New Pages stay in draft.
+It links Pages to tables, metric views, Genie Agents and document sources.
+You can link Pages to one another manually. Both demos work without those links.
 
 As the draft owner, ask **Genie One** *“Which Ridgeline stores are on the watchlist, and why?”*
 Check that Genie One cites *Store watchlist* and flags Indianapolis, Orlando, Sacramento, Houston Galleria and Las Vegas.

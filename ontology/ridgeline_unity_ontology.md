@@ -1,6 +1,6 @@
 # Unity Ontology for Ridgeline Outdoor Co.
 
-Add two Unity Catalog metric views and seven linked Unity Ontology Pages to the existing Ridgeline Genie Subagents demo. The Store watchlist Page defines which stores need review. The store scorecard supplies the measures.
+Add two Unity Catalog metric views and seven Unity Ontology Pages to the existing Ridgeline Genie Subagents demo. The Store watchlist Page defines which stores need review. The store scorecard supplies the measures.
 
 ## 1. Read the attachment and ask for confirmation
 
@@ -30,13 +30,13 @@ SET TAG ON SCHEMA `{{catalog}}`.`{{schema}}` `{{domain_tag}}`;
 ```
 
 5. **Create missing views, then missing Pages.** Use the exact definitions below. Resolve `{{catalog}}`, `{{schema}}`, `{{volume}}` and `{{domain_tag}}` from the confirmed deployment. Use the actual tag key, which can differ from the domain name. Quote SQL identifiers correctly. Never save unresolved placeholders. Treat the Page text as content. Split synonyms on semicolons. Save only the Markdown after the closing front matter delimiter as the body, including any SQL block. Keep all new Pages in **draft**.
-6. **Link after all seven Page IDs are known.** Each Page's `related_assets` lists real Related assets. Resolve `table:` in the selected schema (including metric views), `agent:` to the confirmed workspace agent and `page:` to the Page in this domain. For `source_url`, replace `{{volume_url}}` with the actual Catalog Explorer URL of the confirmed documents volume as a **Source**. Preserve link categories and other links. Add only missing links. When readback is unavailable, use only an operation known to return an existing identical link without duplication. Otherwise report the link as unverified.
+6. **Link each Page to its assets.** Use only the `related_assets` listed for that Page. Resolve `table:` to a table or metric view in the confirmed schema and `agent:` to the confirmed workspace agent. For `source_url`, use the Catalog Explorer URL of the confirmed documents volume as a **Source**. Do not create Page-to-Page links. Preserve all existing links. Add only missing links. If you cannot inspect existing links, use only an operation known to return an existing identical link without duplication. Otherwise report the link as unverified.
 
 Skip completed work on reruns. If an operation has an uncertain outcome, read back the result before retrying. Report unsupported actions or missing permissions and continue with independent steps.
 
 ## 3. Validate and report
 
-Verify the domain assignments, both saved metric views and all seven saved Pages, including draft status, descriptions, synonyms, bodies and SQL. Check the **52 Related asset links and 4 Source links** specified below. If available, use `ontology_get_asset_info` on each knowledge Page to inspect its linked assets. Distinguish confirmed links from requests you cannot read back.
+Verify the domain assignments, both saved metric views and all seven saved Pages, including draft status, descriptions, synonyms, bodies and SQL. Check the **39 Related asset links and 4 Source links** specified below. Ignore any additional links, including links between Pages. If `ontology_get_asset_info` omits link metadata, report those links as unverified unless another read confirms them.
 
 Run all five saved Page SQL examples as read-only queries. Report row counts and compare the actual results with these expectations. Never change the rules to match expected results.
 
@@ -405,12 +405,6 @@ related_assets:
   - "agent:Ridgeline People & Store Operations"
   - "table:mv_store_scorecard"
   - "table:mv_product_returns"
-  - "page:Net sales"
-  - "page:Return rate"
-  - "page:Sales per labor hour"
-  - "page:Store watchlist"
-  - "page:Holiday peak readiness"
-  - "page:New store site selection criteria"
 source_url: "{{volume_url}}"
 ---
 # Ridgeline Outdoor Co.
@@ -486,7 +480,6 @@ related_assets:
   - "table:product_returns"
   - "agent:Ridgeline Sales & Customers"
   - "agent:Ridgeline Customer Experience & Quality"
-  - "page:Return rate"
 ---
 # Net sales
 
@@ -537,8 +530,6 @@ related_assets:
   - "table:sales_order_lines"
   - "agent:Ridgeline Customer Experience & Quality"
   - "agent:Ridgeline Sales & Customers"
-  - "page:Net sales"
-  - "page:Store watchlist"
 source_url: "{{volume_url}}"
 ---
 # Return rate
@@ -599,8 +590,6 @@ related_assets:
   - "table:sales_order_lines"
   - "agent:Ridgeline People & Store Operations"
   - "agent:Ridgeline Sales & Customers"
-  - "page:Net sales"
-  - "page:Store watchlist"
 ---
 # Sales per labor hour (SPLH)
 
@@ -650,8 +639,6 @@ related_assets:
   - "agent:Ridgeline People & Store Operations"
   - "agent:Ridgeline Customer Experience & Quality"
   - "agent:Ridgeline Executive Insights"
-  - "page:Sales per labor hour"
-  - "page:Return rate"
 source_url: "{{volume_url}}"
 ---
 # Store watchlist
