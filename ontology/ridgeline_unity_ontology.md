@@ -415,8 +415,6 @@ It sells outdoor gear and apparel in **62 stores in 7 US regions**, on ridgeline
 32 suppliers in 13 countries make the products. *Ridgeline* is also the name of the company's own private-label
 brand.
 
-Not to be confused with **Ridgeline Freight**, a carrier in an unrelated freight contract demo.
-
 ## Data currency
 
 - Data covers **2025-01-01 to 2026-12-10**. Treat 2026-12-10 as "today": "this year", "YTD" and "last quarter" are relative to that date, not to the calendar date of the question.
@@ -648,7 +646,7 @@ Customer Insights**. Staffing, training and product availability are reviewed to
 
 ## Entry rule
 
-Evaluate on the **trailing 12 complete months** (as of 2026-12-10: 2025-12-01 to 2026-11-30). A store is on the
+Evaluate on the **trailing 12 complete months** (as of 2026-12-10: 2025-12-01 to 2026-11-30). A store enters the
 watchlist when **both** conditions hold:
 
 1. **Annualized turnover of permanent employees at or above 60%**. Seasonal hires are excluded.
@@ -670,7 +668,9 @@ Report these for every watchlist store, but do not use them to add or remove sto
 A store leaves the watchlist when both turnover and store NPS have been within the thresholds for three consecutive
 months.
 
-## How to compute
+## SQL for watchlist entry
+
+This query checks only the entry criteria. To apply the exit rule, track monthly turnover and NPS for stores already on the watchlist.
 
 ```sql
 SELECT `Store`, `Region`,
