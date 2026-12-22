@@ -2,11 +2,11 @@
 
 Add two Unity Catalog metric views and seven Unity Ontology Pages to the existing Ridgeline Genie Subagents demo. The Store watchlist Page defines which stores need review. The store scorecard supplies the measures.
 
-## 1. Read the attachment and ask for confirmation
+## 1. Check the instructions and propose a plan
 
-Read this entire attachment in chat, including both view definitions, all seven Page blocks and the final completion marker. If anything is missing, stop and ask me to reattach the file or paste the missing section. Do not use Spark, SQL `read_files` or an internal chat attachment path to retrieve it.
+Check that this message includes both metric view definitions, all seven Page blocks and the completion marker at the end of the file. If anything is missing, stop and ask me to paste the missing sections.
 
-Use read-only discovery in this workspace. In your **first reply**, propose the following in one short table and ask me to confirm or edit the plan. **Wait for confirmation before making any changes.**
+Inspect the workspace in read-only mode. In your first reply, summarize the following in one short table and ask me to confirm or correct the plan. **Wait for confirmation before making any changes.**
 
 | Choice | What to suggest |
 |---|---|

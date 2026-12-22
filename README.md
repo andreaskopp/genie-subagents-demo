@@ -44,15 +44,14 @@ after the first deploy.
 
 ### Add Unity Ontology (optional)
 
-After deploying the subagents, use **Genie Code** in the same workspace with **Unity Ontology** enabled.
+After deploying the subagents, make sure **Unity Ontology** is enabled in the same workspace.
 
-1. Attach [ridgeline_unity_ontology.md](ontology/ridgeline_unity_ontology.md) to a new Genie Code chat. On GitHub, choose **Download raw file**.
-2. Send **“Refer to the instructions in the attached file.”**
-3. Confirm the proposed schema, domain and five agents. Certification is optional.
+1. Open [ridgeline_unity_ontology.md](ontology/ridgeline_unity_ontology.md) and copy the entire file. On GitHub, select **Copy raw file**.
+2. Start a new **Genie Code** chat in that workspace. **Paste the full Markdown** into the chat and send it. File uploads can omit sections.
+3. Review the proposed catalog, schema, domain and five agents. Confirm the plan or correct any details. Certification is optional.
 
-Genie Code creates or reuses two metric views and seven Pages. New Pages stay in draft.
-It links Pages to tables, metric views, Genie Agents and document sources.
-You can link Pages to one another manually. Both demos work without those links.
+Genie Code creates or reuses two metric views and seven Pages, then links the Pages to the relevant assets.
+New Pages stay in draft.
 
 As the draft owner, ask **Genie One** *“Which Ridgeline stores are on the watchlist, and why?”*
 Check that Genie One cites *Store watchlist* and flags Indianapolis, Orlando, Sacramento, Houston Galleria and Las Vegas.
